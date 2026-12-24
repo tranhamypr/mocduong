@@ -1,2 +1,0 @@
-# Mộc Dưỡng 9.0 — prototype
-Upload index.html, style.css, app.js to the root of a GitHub repository. Cloudflare Pages: framework None, no build command, output directory `.`. This is a static prototype, not a production application. Data is localStorage on each browser. Admin is not authenticated; do not use for sensitive data. No D1/R2, payments, affiliate URLs, reviewed medical content or animated media. Import creates drafts; no publishing workflow yet. Existing repository files are not inspected; back up before replacing. 
