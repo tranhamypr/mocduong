@@ -9,7 +9,6 @@ function home(){return `<section class="hero14"><div><h1>Dưỡng thân theo mù
 +sec('Một ngày cùng Mộc',[['studio','Buổi sáng','Vươn mình, tập thở'],['kitchen','Buổi trưa','Chuẩn bị bữa lành'],['face','Buổi chiều','Thư giãn cơ mặt'],['daily','Buổi tối','Viết nhật ký']].map(([h,t,s])=>`<a href="#${h}">${ic(I.leaf)}<b>${t}</b>${s}</a>`).join(''),'needs')
 +(affRows===null?'':affProducts())}
 const art={studio:'studio',face:'face',kitchen:'kitchen',mama:'mama',blood:'blood',library:'library',daily:'daily',shop:'shop',select:'kitchen',plan:'studio'};
-for(const k in productImages)productImages[k]=`assets/${/Trà|trà|Ấm|Nồi|Bình/.test(k)?'kitchen':/Thảm|Gối/.test(k)?'studio':'face'}.webp`;
 const base=render;render=function(){base();const p=location.hash.slice(1)||'home',a=$('app');if(p==='home')a.innerHTML=home();else if(art[p])a.insertAdjacentHTML('afterbegin',`<img class="banner" src="assets/${art[p]}.webp" alt="">`)};
 document.addEventListener('error',e=>{const t=e.target;if(t.tagName==='IMG'&&!t.dataset.fb){t.dataset.fb=1;t.src='assets/hero.webp'}},true);
 document.querySelector('.mobile-nav').innerHTML=[['home','home','Trang chủ'],['studio','leaf','Dưỡng sinh'],['kitchen','bowl','Mộc Bếp'],['daily','book','Nhật ký'],['shop','bag','Shop']].map(([h,i,t])=>`<a href="#${h}">${ic(I[i])}${t}</a>`).join('');
