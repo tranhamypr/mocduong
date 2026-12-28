@@ -1,0 +1,7 @@
+MỘC ADMIN 3.2 — PATCH
+1. Sao lưu D1 trước khi cập nhật. Tạo nhánh thử nghiệm trên GitHub.
+2. Cloudflare D1 Console: kiểm tra PRAGMA table_info(products); nếu chưa có 5 cột mới, chạy migrations/0004_product_media.sql một lần. Nếu đã có một số cột, chỉ chạy các ALTER còn thiếu. Không chạy schema.sql trên DB đang hoạt động.
+3. Upload các file public/, src/, migrations/ và schema.sql trong ZIP vào đúng đường dẫn repository. Không thay wrangler.toml, secrets hay token. Deploy sau khi migration hoàn tất.
+4. Ctrl+F5 /admin. Tạo danh mục sản phẩm, tạo sản phẩm nháp, chọn ảnh từ R2 hoặc upload. Kiểm tra album, mô tả, xuất bản và trang sản phẩm. Website Health có nút ghi/đọc/xóa tệp thử R2.
+5. Video MP4/WebM tối đa 20 MB; chưa hỗ trợ upload lớn, streaming Range hay thanh tiến trình phần trăm. Tồn kho chỉ là trường quản trị, chưa tự trừ hoặc chặn mua. AFF vẫn quản lý tại AFF MASTER. Tệp số cũ được giữ, trường key chỉ hiện khi chọn sản phẩm số.
+6. Đã kiểm tra cú pháp và 7 test có sẵn; chưa chạy trình duyệt/Cloudflare thật. Không merge nếu thử nghiệm thất bại.
