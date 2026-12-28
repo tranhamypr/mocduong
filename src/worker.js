@@ -34,6 +34,38 @@ async function login(r,e,role,register=false){
  await run(e,'DELETE FROM attempts WHERE ip=?',ip);
  return J({ok:true,role},200,{'Set-Cookie':'moc_session='+t+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200'});
 }
+const googleOrigin='https://mocduong.tranhamypr.workers.dev';
+const googleCallback=googleOrigin+'/api/auth/google/callback';
+const googleReady=e=>!!(e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET);
+const randomToken=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
+const oauthCookie=(v,age)=>'moc_google='+v+'; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google; Max-Age='+age;
+async function googleLogin(r,e,p){
+ if(!googleReady(e))fail('Google Login chưa cấu hình',503);
+ if(new URL(r.url).origin!==googleOrigin)fail('Sai địa chỉ website',400);
+ if(p.endsWith('/start')){
+  const state=randomToken(), verifier=randomToken();
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+  const challenge=btoa(String.fromCharCode(...digest)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const q=new URLSearchParams({client_id:e.GOOGLE_CLIENT_ID,redirect_uri:googleCallback,response_type:'code',scope:'openid email profile',state,code_challenge:challenge,code_challenge_method:'S256',prompt:'select_account'});
+  return new Response(null,{status:302,headers:{Location:'https://accounts.google.com/o/oauth2/v2/auth?'+q,'Set-Cookie':oauthCookie(state+'.'+verifier,600),'Cache-Control':'no-store'}});
+ }
+ const h=new Headers({'Cache-Control':'no-store','Set-Cookie':oauthCookie('',0)});
+ const finish=(error)=>{h.set('Location',googleOrigin+(error?'/?google_error=1#account':'/#account'));return new Response(null,{status:303,headers:h})};
+ const q=new URL(r.url).searchParams, saved=r.headers.get('Cookie')?.match(/(?:^|;\s*)moc_google=([a-f0-9]{64})\.([a-f0-9]{64})(?:;|$)/);
+ if(!saved||!q.get('code')||q.get('state')!==saved[1])return finish(true);
+ try{
+  const t=await fetch('https://oauth2.googleapis.com/token',{method:'POST',body:new URLSearchParams({code:q.get('code'),client_id:e.GOOGLE_CLIENT_ID,client_secret:e.GOOGLE_CLIENT_SECRET,redirect_uri:googleCallback,grant_type:'authorization_code',code_verifier:saved[2]})});
+  if(!t.ok)return finish(true);const tok=await t.json();if(!tok.access_token)return finish(true);
+  const u=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+tok.access_token}});
+  if(!u.ok)return finish(true);const g=await u.json();if(typeof g.sub!=='string'||!g.sub||g.email_verified!==true||!g.email)return finish(true);
+  const mid='google-'+await hash(g.sub), username='g.'+(await hash(g.sub)).slice(0,48), salt=randomToken();
+  await run(e,'INSERT OR IGNORE INTO members(id,username,name,salt,password_hash) VALUES(?,?,?,?,?)',mid,username,text(g.name||g.email,100),salt,await pwd(randomToken(),salt));
+  const member=await one(e,'SELECT id,status FROM members WHERE id=?',mid);if(!member||member.status!=='active')return finish(true);
+  const sessionToken=randomToken(),old=cookie(r);if(old)await run(e,'DELETE FROM sessions WHERE hash=?',await hash(old));
+  await run(e,'INSERT INTO sessions VALUES(?,?,?,?)',await hash(sessionToken),'member',mid,Date.now()+43200000);
+  h.append('Set-Cookie','moc_session='+sessionToken+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200');return finish(false);
+ }catch{return finish(true)}
+}
 const published=async e=>{const rows=await all(e,"SELECT * FROM content WHERE status='published' ORDER BY updated DESC");const legacy=await one(e,"SELECT data FROM settings WHERE id='public'");let old=[];try{old=JSON.parse(legacy?.data||'{}').content||[]}catch{};const ids=new Set((await all(e,'SELECT id FROM content')).map(x=>x.id));return [...rows,...old.filter(x=>x.status==='published'&&!ids.has(x.id))].map(x=>({...x,blocks:typeof x.blocks==='string'?JSON.parse(x.blocks):x.blocks||[]}))};
 const publicProducts=e=>all(e,"SELECT id,name,category,description,price,image,kind,featured,created,sku,stock,list_price,gallery,details FROM products WHERE status='published' ORDER BY created DESC");
 function affRow(x){
@@ -138,7 +170,7 @@ async function admin(r,e,p){
  const match=p.match(/^\/api\/admin\/(content|products|categories)(?:\/([\w-]+))?$/);if(match)return crud(r,e,match[1],match[2]);
  if(p==='/api/admin/dashboard'&&m==='GET'){
  const [content,products,members,orders,aff,visits]=await Promise.all([one(e,"SELECT COUNT(*) n FROM content WHERE status!='archived'"),one(e,"SELECT COUNT(*) n FROM products WHERE status!='archived'"),one(e,"SELECT COUNT(*) n FROM members WHERE status='active'"),one(e,"SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN status='PAID' THEN amount ELSE 0 END),0) revenue, SUM(CASE WHEN status='PAID' THEN 1 ELSE 0 END) paid FROM orders"),affList(e),all(e,'SELECT * FROM visits ORDER BY day DESC LIMIT 30')]);
- return J({content:content.n,products:products.n,members:members.n,orders:orders.n,paid:orders.paid||0,revenue:orders.revenue,aff:aff.length,visits,bindings:{db:!!e.DB,media:!!e.MEDIA,payos:paymentConfigured(e),aff:!!e.AFF_TOKEN,backup:!!e.BACKUP}})
+ return J({content:content.n,products:products.n,members:members.n,orders:orders.n,paid:orders.paid||0,revenue:orders.revenue,aff:aff.length,visits,bindings:{db:!!e.DB,media:!!e.MEDIA,payos:paymentConfigured(e),aff:!!e.AFF_TOKEN,backup:!!e.BACKUP,google:googleReady(e)}})
  }
  if(p==='/api/admin/import-content'&&m==='POST'){const list=await body(r,1000000);if(!Array.isArray(list)||list.length>200)fail('Nhập tối đa 200 bản ghi JSON');let imported=0,skipped=0;for(const x of list){if(!x||!x.id||!x.title){skipped++;continue}const k=id(x.id);if(await one(e,'SELECT id FROM content WHERE id=?',k)){skipped++;continue}const kind=['article','exercise','app','resource'].includes(x.kind)?x.kind:x.method?'exercise':'article';await run(e,'INSERT INTO content(id,kind,title,category,description,body,method,area,status) VALUES(?,?,?,?,?,?,?,?,?)',k,kind,text(x.title,200),text(x.category,100),text(x.description,5000),text(x.body||x.description,100000),text(x.method,100),text(x.area,100),'draft');imported++}return J({imported,skipped})}
  if(p==='/api/admin/settings'){if(m==='GET')return J(await settings(e));if(m==='PUT'){const b=await body(r),ga=text(b.analytics,30);if(ga&&!/^G-[A-Z0-9]+$/.test(ga))fail('Measurement ID phải là G-...');const v={title:text(b.title,160),description:text(b.description,300),analytics:ga,ogImage:image(b.ogImage),visual:{}};for(const k of ['banner','studio','face','mama','tea'])if(image(b.visual?.[k]))v.visual[k]=image(b.visual[k]);await run(e,"INSERT INTO settings(id,data) VALUES('master',?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP",JSON.stringify(v));return J({ok:true})}}
@@ -182,10 +214,11 @@ async function seo(r,e,p){
 }
 async function route(r,e,ctx){
  const u=new URL(r.url),p=u.pathname,m=r.method;
- if(p==='/api/health')return J({ok:true,db:!!e.DB,media:!!e.MEDIA,admin:!!e.ADMIN_PASSWORD,payos:paymentConfigured(e),aff:!!e.AFF_TOKEN,backup:!!e.BACKUP});
+ if(p==='/api/health')return J({ok:true,db:!!e.DB,media:!!e.MEDIA,admin:!!e.ADMIN_PASSWORD,payos:paymentConfigured(e),aff:!!e.AFF_TOKEN,backup:!!e.BACKUP,google:googleReady(e)});
  if(p.startsWith('/media/')){if(!e.MEDIA)fail('Chưa kết nối R2',503);if(!/^\/media\/[\w-]+$/.test(p))fail('Không tìm thấy',404);const o=await e.MEDIA.get('public/'+p.slice(7));if(!o)fail('Không có ảnh',404);return new Response(o.body,{headers:{'Content-Type':o.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'public,max-age=31536000,immutable'}})}
  if(!p.startsWith('/api/')){if(p==='/admin'){return Response.redirect(u.origin+'/admin.html',302)}if(p==='/'||['/shop','/select','/studio','/library','/kitchen','/face','/payment-return','/sitemap.xml','/robots.txt'].includes(p)||/^\/(bai|san-pham)\//.test(p))return seo(r,e,p);return e.ASSETS.fetch(r)}
  requireDB(e);
+ if(m==='GET'&&['/api/auth/google/start','/api/auth/google/callback'].includes(p))return googleLogin(r,e,p);
  if(p==='/api/payments/webhook'&&m==='POST')return webhook(r,e);
  if(p==='/api/aff/categories'&&m==='GET'){if(!token(r,e.AFF_TOKEN))fail('Unauthorized',401);return J(categories)}
  if(p==='/api/aff/products'&&m==='POST'){
