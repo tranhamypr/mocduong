@@ -1,0 +1,73 @@
+--- a/src/worker.js
++++ b/src/worker.js
+@@ -2,7 +2,7 @@
+ const J=(x,s=200,h={})=>Response.json(x,{status:s,headers:h});
+ const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+ const sign=async(e,v)=>hex(await crypto.subtle.sign('HMAC',await crypto.subtle.importKey('raw',new TextEncoder().encode(e.ADMIN_PASSWORD),{name:'HMAC',hash:'SHA-256'},false,['sign']),new TextEncoder().encode(v)));
+-const SITES=['dino','mi'];
++const SITES=['dino','mi','moc'];
+ async function call(e,site,path,body){
+   const k=site.toUpperCase(),r=await fetch(e[k+'_URL']+'/api/aff/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+e[k+'_TOKEN'],'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+   if(!r.ok)throw Error(k+' trả lỗi '+r.status);return r.json();
+@@ -43,25 +43,36 @@
+     if(!d)return J({error:'Không tìm thấy'},404);
+     const set=(col,v)=>db.prepare(`UPDATE products SET ${col}=? WHERE id=?`).bind(v,id).run();
+     const up=(site,col,v)=>db.prepare(`INSERT INTO publications(product_id,site,${col}) VALUES(?,?,?) ON CONFLICT(product_id,site) DO UPDATE SET ${col}=excluded.${col}`).bind(id,site,v).run();
+-    if(act==='save'){const b=await r.json();await db.prepare('UPDATE products SET name=?,description=? WHERE id=?').bind(String(b.name).slice(0,200),String(b.description).slice(0,5000),id).run();for(const s of SITES)await up(s,'category',String(b.categories?.[s]||''))}
++    const syncMoc=async()=>{
++      const pub=await db.prepare("SELECT category,status FROM publications WHERE product_id=? AND site='moc'").bind(id).first();
++      if(pub?.status!=='published')return;
++      const product=await db.prepare('SELECT * FROM products WHERE id=?').bind(id).first();
++      try{
++        if(!pub.category){await call(e,'moc','products',{id,hidden:true});await up('moc','status','hidden');}
++        else await call(e,'moc','products',{id,title:product.name,description:product.description,category:pub.category,shopee:product.aff_url,image:product.image?u.origin+'/img/'+product.image:''});
++        await up('moc','error','');
++      }catch(err){await up('moc','error',String(err.message));throw err}
++    };
++    if(act==='save'){const b=await r.json();await db.prepare('UPDATE products SET name=?,description=? WHERE id=?').bind(String(b.name).slice(0,200),String(b.description).slice(0,5000),id).run();for(const s of SITES)await up(s,'category',String(b.categories?.[s]||''));await syncMoc()}
+         else if(act==='image'){
+       const buf=await r.arrayBuffer(),sig=new TextDecoder().decode(buf.slice(0,12));
+       if(buf.byteLength>500000||!/^RIFF[\s\S]{4}WEBP/.test(sig))return J({error:'Chỉ nhận WebP dưới 500 KB'},400);
+-      const key=hex(await crypto.subtle.digest('SHA-256',buf));await e.IMAGES.put(key,buf);await set('image',key);
++      const key=hex(await crypto.subtle.digest('SHA-256',buf));await e.IMAGES.put(key,buf);await set('image',key);await syncMoc();
+     }else if(act==='ai'){
+       const list={};for(const s of SITES)try{list[s]=await cats(s)}catch(x){list[s]=[]}
+-      const a=await e.AI.run(e.AI_MODEL,{messages:[{role:'system',content:'Trả về JSON {"description":"...","dino":"","mi":""}. Mô tả tiếng Việt, chỉ dựa trên tên sản phẩm, không bịa chất liệu, công dụng, chứng nhận. dino và mi là value của danh mục trong danh sách tương ứng, không phù hợp thì rỗng.'},{role:'user',content:JSON.stringify({name:d.name,categories:list})}],max_tokens:700});
++      const a=await e.AI.run(e.AI_MODEL,{messages:[{role:'system',content:'Trả về JSON {"description":"...","dino":"","mi":"","moc":""}. Mô tả tiếng Việt, chỉ dựa trên tên sản phẩm, không bịa chất liệu, công dụng, chứng nhận. dino và mi là value của danh mục trong danh sách tương ứng, không phù hợp thì rỗng.'},{role:'user',content:JSON.stringify({name:d.name,categories:list})}],max_tokens:700});
+       const t=typeof a.response==='string'?JSON.parse(a.response.match(/\{[\s\S]*\}/)[0]):a.response;
+       await set('description',String(t.description||''));
+-      for(const s of SITES)await up(s,'category',list[s].some(c=>c.value===t[s])?t[s]:'');
++      for(const s of SITES)await up(s,'category',list[s].some(c=>c.value===t[s])?t[s]:'');await syncMoc();
+     }else if(act==='publish'||act==='hide'){
+       const{site,used}=await r.json();if(!SITES.includes(site))return J({error:'Website không hợp lệ'},400);
+       const row=await db.prepare('SELECT category FROM publications WHERE product_id=? AND site=?').bind(id,site).first();
++      if(act==='publish'&&site==='moc'&&!row?.category)return J({error:'Chọn danh mục Mộc trước khi đăng'},400);
+       if(act==='publish'&&!d.image)return J({error:'Thêm ảnh trước khi đăng'},400);
+       try{
+         await call(e,site,'products',{id,hidden:act==='hide',used:!!used,title:d.name,description:d.description,category:row?.category||'',shopee:d.aff_url,price:d.price_min,image:d.image?u.origin+'/img/'+d.image:''});
+         await up(site,'status',act==='hide'?'hidden':'published');await up(site,'error','');
+-      }catch(x){await up(site,'status','error');await up(site,'error',x.message);throw x}
++      }catch(x){if(site!=='moc')await up(site,'status','error');await up(site,'error',x.message);throw x}
+     }else return J({error:'Không tìm thấy'},404);
+     return J({ok:1});
+   }catch(x){return J({error:x.message},400)}
+--- a/public/index.html
++++ b/public/index.html
+@@ -5,7 +5,7 @@
+ <main hidden><textarea id="text" rows="4" placeholder="Dán nội dung chia sẻ từ Shopee, mỗi sản phẩm một dòng"></textarea><button id="add">Nhập sản phẩm</button>
+ <input class="w" id="q" placeholder="Tìm theo tên hoặc trạng thái (review, published, error, hidden)"><div id="list"></div></main>
+ <script>
+-const $=s=>document.querySelector(s),say=t=>$('#msg').textContent=t;let rows=[],cats={};const names={dino:'Dino Learning',mi:'MI ON MIND'};
++const $=s=>document.querySelector(s),say=t=>$('#msg').textContent=t;let rows=[],cats={};const names={dino:'Dino Learning',mi:'MI ON MIND',moc:'Mộc Dưỡng'};
+ async function api(p,body,raw){const r=await fetch('/api/'+p,body===undefined?{}:{method:'POST',body:raw?body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw Error(d.error);return d}
+ const run=async f=>{say('Đang xử lý…');try{await f();say('Xong')}catch(e){say(e.message)}};
+ async function load(){rows=await api('products');$('main').hidden=false;$('#login').hidden=true;try{cats=await api('categories')}catch(e){say(e.message)}draw()}
+@@ -20,7 +20,7 @@
+ const sel={};for(const k in names){const st=p.sites[k]||{},box=el('fieldset',{},a);el('legend',{textContent:names[k]+': '+(st.status||'chưa đăng')+' '+(st.error||'')},box);
+ sel[k]=el('select',{},box);for(const o of [{value:'',label:'Chưa phân loại'},...(cats[k]||[])])el('option',{value:o.value,textContent:o.label},sel[k]);sel[k].value=st.category||'';
+ for(const[t,act]of [['Đăng','publish'],['Ẩn','hide']])el('button',{textContent:t,onclick:()=>run(async()=>{if(act==='publish')await save();try{await api(`products/${p.id}/${act}`,{site:k,used:u.checked})}finally{await load()}})},box)}
+-const save=()=>api(`products/${p.id}/save`,{name:n.value,description:d.value,categories:{dino:sel.dino.value,mi:sel.mi.value}});
++const save=()=>api(`products/${p.id}/save`,{name:n.value,description:d.value,categories:Object.fromEntries(Object.keys(names).map(k=>[k,sel[k].value]))});
+ el('button',{textContent:'Lưu',onclick:()=>run(async()=>{await save();await load()})},a);
+ el('button',{textContent:'Viết bằng AI',onclick:()=>run(async()=>{await save();await api(`products/${p.id}/ai`,{});await load()})},a)}}
+ $('#in').onclick=()=>run(async()=>{await api('login',{password:$('#pw').value});await load()});
