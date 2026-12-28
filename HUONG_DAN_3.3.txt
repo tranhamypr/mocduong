@@ -1,0 +1,7 @@
+Mộc 3.3 – Google Login
+Upload đúng 6 file trong public/ và src/ theo đường dẫn ZIP, giữ các file khác trong repo. Không chạy SQL. Giữ nguyên Secrets.
+Google OAuth callback: https://mocduong.tranhamypr.workers.dev/api/auth/google/callback
+Origin: https://mocduong.tranhamypr.workers.dev
+Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
+Google tạo tài khoản thành viên riêng theo Google sub, không tự gộp tài khoản mật khẩu cũ. Không lưu token Google. Admin vẫn dùng mật khẩu cũ. Website Health chỉ báo có cấu hình.
+Sau deploy: Ctrl+F5, mở /#account, chọn Google, kiểm tra đăng nhập lại và thành viên trong Admin. Kiểm tra đăng xuất, khóa tài khoản, đơn hàng. Chưa kiểm thử OAuth thật hoặc toàn bộ repo do đầu vào là patch 3.2.
