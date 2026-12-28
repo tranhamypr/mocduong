@@ -1,0 +1,14 @@
+{
+  "name": "mocduong-admin-master",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --config wrangler.local.toml",
+    "test": "node --test tests/payment.test.mjs",
+    "test:http": "node tests/http-integration.mjs",
+    "check": "wrangler deploy --dry-run --config wrangler.local.toml --outdir dist"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

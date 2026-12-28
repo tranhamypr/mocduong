@@ -1,7 +1,30 @@
 name = "mocduong"
 main = "src/worker.js"
 compatibility_date = "2026-01-01"
+keep_vars = true
+
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/media/*"]
+run_worker_first = true
+html_handling = "none"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mocduong-db"
+database_id = "8362b818-498b-4761-926f-0a963136b5ca"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "mocduong-media"
+
+[[r2_buckets]]
+binding = "BACKUP"
+bucket_name = "mocduong-backup"
+
+[vars]
+SITE_URL = "https://mocduong.tranhamypr.workers.dev"
+
+[triggers]
+crons = ["0 19 * * *"]
