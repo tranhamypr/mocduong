@@ -1,6 +1,27 @@
-# MỘC DƯỠNG – ADMIN MASTER 2.0 (bản cấu hình production 28/12/2026)
+# MỘC DƯỠNG – ADMIN MASTER 2.2 (28/12/2026)
 
 Nâng cấp từ `mocduong-main(1).zip`, commit nguồn 3d325ea03edd9e60a0483681edf99090e7a8e7d2. Giữ thiết kế Mộc 14.2, hình ảnh, bản đồ cơ thể, Studio, Mộc Bếp, nhật ký, lộ trình và các chức năng đang có; không đặt lại database hay API. Admin cũ lưu localStorage được thay bằng Admin bảo mật trên Worker. Dữ liệu thử nghiệm **không nằm trong bản ZIP**.
+
+## Cập nhật 2.2 – chỉ sửa giỏ hàng, không thay giao diện
+
+- Khi nhấn “Thêm vào giỏ”, chỉ các nút thuộc **đúng sản phẩm đã chọn** đổi trạng thái.
+- Giỏ nhận diện bằng ID sản phẩm, không nhầm hai sản phẩm cùng tên. Dữ liệu giỏ cũ theo tên được đọc chuyển tiếp nếu tên khớp duy nhất; khóa localStorage cũ không bị xóa. Giỏ mới lưu ở `moc-cart-v2`. Tên cũ bị trùng hoặc hàng không còn công khai không tự gán vào sản phẩm khác.
+- Sản phẩm số giới hạn 1 bản, sản phẩm vật lý tối đa 20 đơn vị/mặt hàng, tối đa 30 mặt hàng khác nhau, đồng nhất với kiểm tra server. Tạm tính và checkout cùng tính bằng ID, số lượng và giá danh mục hiện tại.
+- Không đổi mã Worker, cơ sở dữ liệu/migration, API payOS, AFF, CSS, hình ảnh hay giao diện Admin. Không có dữ liệu thử nghiệm hoặc secret production trong ZIP.
+
+### Cập nhật bằng trình duyệt, không dùng CMD
+
+Nếu Worker `mocduong` hiện đã chạy 2.1 và liên kết GitHub:
+1. Sao lưu source/commit đang hoạt động và dữ liệu production trước khi thay đổi.
+2. Giải nén ZIP. Trên đúng repository và đúng nhánh Cloudflare đang dùng để deploy, cập nhật các tệp dưới đây đúng đường dẫn (không tải nguyên ZIP lên làm source). Có thể cập nhật toàn bộ source 2.2 sau khi so sánh các chỉnh sửa riêng mới hơn; nếu đã có 2.1 thì chỉ cần các file runtime sau:
+   - `public/cart.js` (mới)
+   - `public/bootstrap.js`, `public/index.html`, `public/app.js`
+   - `public/v141.js`, `public/v142.js`, `public/master-public.js`
+3. Theo dõi Deployments của Worker hiện tại. Nếu chưa liên kết GitHub, chọn luồng triển khai source hiện có của Worker, không tạo Worker mới.
+4. Xác nhận các binding vẫn là DB, MEDIA, BACKUP và giữ nguyên Secrets payOS/Admin/AFF. **Không cần chạy lại SQL/migration cho riêng 2.2.**
+5. Kiểm tra web, Admin tại `/admin.html`, nút giỏ hàng ở các sản phẩm khác nhau và tổng tiền trước khi thử giao dịch thật.
+
+Nếu production còn phiên bản cũ trước 2.1 thì cần hoàn thành cài đặt nền tảng như hướng dẫn bên dưới; không chỉ cập nhật nhóm file giỏ hàng.
 
 ## 1. Những gì được bàn giao
 
