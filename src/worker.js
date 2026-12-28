@@ -35,7 +35,7 @@ async function login(r,e,role,register=false){
  return J({ok:true,role},200,{'Set-Cookie':'moc_session='+t+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200'});
 }
 const published=async e=>{const rows=await all(e,"SELECT * FROM content WHERE status='published' ORDER BY updated DESC");const legacy=await one(e,"SELECT data FROM settings WHERE id='public'");let old=[];try{old=JSON.parse(legacy?.data||'{}').content||[]}catch{};const ids=new Set((await all(e,'SELECT id FROM content')).map(x=>x.id));return [...rows,...old.filter(x=>x.status==='published'&&!ids.has(x.id))].map(x=>({...x,blocks:typeof x.blocks==='string'?JSON.parse(x.blocks):x.blocks||[]}))};
-const publicProducts=e=>all(e,"SELECT id,name,category,description,price,image,kind,featured,created FROM products WHERE status='published' ORDER BY created DESC");
+const publicProducts=e=>all(e,"SELECT id,name,category,description,price,image,kind,featured,created,sku,stock,list_price,gallery,details FROM products WHERE status='published' ORDER BY created DESC");
 function affRow(x){
  const c=text(x.category||x.category_id,100);if(!categories.some(y=>y.id===c))return null;
  const link=url(x.shopee||x.aff_url||x.affiliate_url||x.external_url||x.url);if(!link||!x.id||!(x.title||x.name))return null;
@@ -91,7 +91,7 @@ async function webhook(r,e){
 function parseBlocks(v){let a=v||[];if(typeof a==='string'){try{a=JSON.parse(a)}catch{fail('Khối sản phẩm JSON không hợp lệ')}}if(!Array.isArray(a)||a.length>20)fail('Tối đa 20 khối sản phẩm');return a.map(b=>{if(!['link','mid','video','tools','end'].includes(b.pos)||!['single','grid','row','carousel','link'].includes(b.style)||!Array.isArray(b.ids)||b.ids.length>30)fail('Cấu hình khối sản phẩm không hợp lệ');return {pos:b.pos,style:b.style,ids:b.ids.map(id),title:text(b.title,100)}})}
 const CRUD={
  content:{fields:['kind','title','category','description','body','method','area','image','url','status','blocks','note','minutes'],defaults:{kind:'article',status:'draft'}},
- products:{fields:['name','category','description','price','image','kind','file_key','status','featured'],defaults:{kind:'digital',status:'draft',price:1000,featured:0}},
+ products:{fields:['name','category','description','price','image','kind','file_key','status','featured','sku','stock','list_price','gallery','details'],defaults:{kind:'physical',status:'draft',price:1000,featured:0}},
  categories:{fields:['name','kind'],defaults:{kind:'content'}}
 };
 async function crud(r,e,table,key){
@@ -99,16 +99,17 @@ async function crud(r,e,table,key){
  if(r.method==='DELETE'&&key){if(table==='products'||table==='content')await run(e,"UPDATE "+table+" SET status='archived',updated=CURRENT_TIMESTAMP WHERE id=?",id(key));else await run(e,'DELETE FROM categories WHERE id=?',id(key));await audit(e,'admin','archive',table+':'+key);return J({ok:true})}
  if(r.method!=='POST'&&r.method!=='PUT')fail('Method',405);
  const b=await body(r,500000),cfg=CRUD[table],k=id(key||b.id||crypto.randomUUID()),x={...cfg.defaults,...b};
- const vals=cfg.fields.map(f=>f==='blocks'?JSON.stringify(parseBlocks(x[f])):f==='price'||f==='featured'||f==='minutes'?Number(x[f]||0):f==='image'?image(x[f]):f==='url'?url(x[f]):text(x[f],f==='body'?100000:5000));
+ const vals=cfg.fields.map(f=>f==='stock'?(x[f]==null||x[f]===''?null:Number(x[f])):f==='list_price'?Number(x[f]||0):f==='gallery'?String(x[f]||'').split(',').map(image).filter(Boolean).slice(0,12).join(','):f==='blocks'?JSON.stringify(parseBlocks(x[f])):f==='price'||f==='featured'||f==='minutes'?Number(x[f]||0):f==='image'?image(x[f]):f==='url'?url(x[f]):text(x[f],['body','details'].includes(f)?100000:5000));
  const v=Object.fromEntries(cfg.fields.map((f,i)=>[f,vals[i]]));
  if(table==='content'&&(!v.title||!['article','exercise','app','resource'].includes(v.kind)||!Number.isInteger(v.minutes)||v.minutes<0||v.minutes>180))fail('Thiếu tên hoặc loại nội dung không hợp lệ');
  if(table==='products'){
+  if((v.stock!==null&&(!Number.isInteger(v.stock)||v.stock<0))||!Number.isInteger(v.list_price)||v.list_price<0)fail('Tồn kho hoặc giá niêm yết không hợp lệ');
   if(!v.name||!Number.isInteger(v.price)||v.price<1000||v.price>100000000||!['digital','physical'].includes(v.kind))fail('Sản phẩm hoặc giá không hợp lệ');
   if(v.status==='published'&&await one(e,"SELECT id FROM products WHERE name=? AND status='published' AND id!=?",v.name,k))fail('Tên sản phẩm đã được xuất bản, hãy chọn tên khác',409);
   if(v.kind==='digital'&&v.status==='published'&&(!/^private\/[\w-]+$/.test(v.file_key)||!(await e.MEDIA?.head(v.file_key))))fail('Cần tải tệp số lên R2 trước khi xuất bản');
   if(v.kind==='physical')vals[cfg.fields.indexOf('file_key')]='';
  }
- if(table==='categories'&&(!v.name||!['content','product','exercise','app','resource'].includes(v.kind)))fail('Danh mục không hợp lệ');
+ if(table==='categories'&&(!v.name||!['content','product','exercise','app','resource','bodymap','faceapp','legacy'].includes(v.kind)))fail('Danh mục không hợp lệ');
  if(table!=='categories'&&!['draft','published','archived'].includes(v.status))fail('Trạng thái không hợp lệ');
  const f=cfg.fields;await run(e,'INSERT INTO '+table+'(id,'+f.join(',')+') VALUES('+Array(f.length+1).fill('?').join(',')+') ON CONFLICT(id) DO UPDATE SET '+f.map(n=>n+'=excluded.'+n).join(',')+(table==='categories'?'':',updated=CURRENT_TIMESTAMP'),k,...vals);
  await audit(e,'admin','save',table+':'+k);return J({ok:true,id:k});
@@ -119,8 +120,8 @@ async function upload(r,e){
  if(size>20*1024*1024)fail('Tối đa 20 MB',413);
  const buf=await r.arrayBuffer();if(!buf.byteLength||buf.byteLength>20*1024*1024)fail('Tệp không hợp lệ',413);
  const a=new Uint8Array(buf),magic=new TextDecoder().decode(a.slice(0,12));
- const mime=magic.startsWith('%PDF-')?'application/pdf':magic.startsWith('RIFF')&&magic.slice(8,12)==='WEBP'?'image/webp':a[0]===255&&a[1]===216?'image/jpeg':a[0]===137&&magic.slice(1,4)==='PNG'?'image/png':magic.startsWith('PK')?'application/zip':'';
- if(!mime||(!priv&&!mime.startsWith('image/')))fail('Định dạng không được hỗ trợ');
+ const mime=magic.startsWith('%PDF-')?'application/pdf':magic.startsWith('RIFF')&&magic.slice(8,12)==='WEBP'?'image/webp':a[0]===255&&a[1]===216?'image/jpeg':a[0]===137&&magic.slice(1,4)==='PNG'?'image/png':magic.startsWith('PK')?'application/zip':magic.slice(4,8)==='ftyp'?'video/mp4':a[0]===26&&a[1]===69&&a[2]===223&&a[3]===163?'video/webm':'';
+ if(!mime||(!priv&&!mime.startsWith('image/')&&!mime.startsWith('video/')))fail('Định dạng không được hỗ trợ');
  const key=(priv?'private/':'public/')+crypto.randomUUID(),name=text(new URL(r.url).searchParams.get('name'),200)||'tep';
  await e.MEDIA.put(key,buf,{httpMetadata:{contentType:mime},customMetadata:{name}});
  await run(e,'INSERT INTO media_files(key,name,mime,size) VALUES(?,?,?,?)',key,name,mime,buf.byteLength);
@@ -146,6 +147,7 @@ async function admin(r,e,p){
  if(p==='/api/admin/orders'&&m==='GET')return J((await all(e,'SELECT o.*,m.username FROM orders o LEFT JOIN members m ON m.id=o.member_id ORDER BY o.created DESC LIMIT 500')).map(o=>({...safeOrder(o),username:o.username,shipping:JSON.parse(o.shipping)})));
  if(p==='/api/admin/orders'&&m==='PUT'){const b=await body(r),o=await one(e,'SELECT * FROM orders WHERE code=?',Number(b.code));if(!o)fail('Không có đơn',404);if(b.action==='reconcile')return J(safeOrder(await reconcile(e,o)));if(b.action==='fulfill'&&o.status==='PAID'){await run(e,"UPDATE orders SET fulfillment='fulfilled' WHERE code=?",o.code);await audit(e,'admin','fulfill',String(o.code));return J({ok:true})}fail('Không thể cập nhật thanh toán thủ công')}
  if(p==='/api/admin/aff'&&m==='GET')return J(await affList(e));
+ if(p==='/api/admin/media-health'&&m==='POST'){if(!e.MEDIA)fail('Chưa kết nối R2',503);const k='health/'+crypto.randomUUID();try{await e.MEDIA.put(k,'moc-health');const o=await e.MEDIA.get(k);if(!o||await o.text()!=='moc-health')fail('R2 đọc thất bại',503);}finally{await e.MEDIA.delete(k)}return J({ok:true})}
  if(p==='/api/admin/media'){if(m==='POST')return upload(r,e);if(m==='GET')return J(await all(e,'SELECT * FROM media_files ORDER BY created DESC'))}
  if(p==='/api/admin/audit'&&m==='GET')return J(await all(e,'SELECT * FROM audit ORDER BY id DESC LIMIT 200'));
  if(p==='/api/admin/backup'&&m==='GET'){if(!e.BACKUP)fail('Chưa gắn BACKUP R2',503);return J((await e.BACKUP.list({prefix:'snapshots/',limit:100})).objects.filter(x=>x.key.endsWith('/manifest.json')).map(x=>({key:x.key,uploaded:x.uploaded})))}
