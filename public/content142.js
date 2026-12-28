@@ -1,5 +1,5 @@
 // Nội dung MINH HỌA. Đổi MOC_DEMO thành false để ẩn trước khi có bài thật.
-window.MOC_DEMO=true;
+window.MOC_DEMO=false;
 {const B=(pos,style,ids,title='Gợi ý cho bạn')=>({pos,style,ids,title});
 window.MOC_PAGES=[
 {id:'blog',cat:'Bài viết',title:'Một buổi tối thư thả trước khi ngủ',img:'daily',sections:[['Giảm dần nhịp độ','Tắt bớt đèn, cất điện thoại và dành vài phút ngồi yên.'],['Một chén trà ấm','Chọn loại trà không chứa caffein và uống vừa đủ.'],['Ghi lại một ngày','Viết ba dòng về điều bạn thấy dễ chịu hôm nay.']],note:'Mất ngủ kéo dài nên được bác sĩ thăm khám.',blocks:[B('link','link',['shop-1']),B('mid','single',['select-4']),B('end','grid',['shop-0','shop-1','select-7'])]},

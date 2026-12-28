@@ -1,11 +1,11 @@
 (()=>{const real=(window.MOC_SHOP||[]).filter(x=>x.name);
-const SP=real.length?real:catalog.shop.map(([name],i)=>({name,category:/Túi/.test(name)?'Chăm sóc':/quà/.test(name)?'Quà tặng':/Set/.test(name)?'Nguyên liệu':'Trà',image:productImages[name],featured:i<4,isNew:i>=4}));
+const SP=real;
 const vnd=n=>Number(n).toLocaleString('vi-VN')+'₫';
 const price=x=>x.price?(x.sale?`<b>${vnd(x.sale)}</b> <s>${vnd(x.price)}</s>`:`<b>${vnd(x.price)}</b>`):'<em>Giá đang cập nhật</em>';
 const actions=n=>`<div class="act"><button data-n="buy" data-v="${esc(n)}">Mua ngay</button><button class="ghost" data-n="add" data-v="${esc(n)}">Thêm vào giỏ</button></div>`;
-const card=x=>`<article class="product"><a href="#sp-${SP.indexOf(x)}"><img loading="lazy" src="${esc(x.image||'assets/shop.webp')}" alt="${esc(x.name)}"><h3>${esc(x.name)}</h3></a><p>${price(x)}</p>${actions(x.name)}</article>`;
+const card=x=>`<article class="product"><a href="#product-${esc(x.id)}"><img loading="lazy" src="${esc(x.image||'assets/shop.webp')}" alt="${esc(x.name)}"><h3>${esc(x.name)}</h3></a><p>${price(x)}</p>${actions(x.id)}</article>`;
 const grid=a=>`<div class="shopgrid">${a.map(card).join('')||'<p>Chưa có sản phẩm.</p>'}</div>`;
-const head=`<div class="shophead"><img src="assets/shop.webp" alt=""><div><h2>Mộc Shop</h2><p>Sản phẩm do Mộc trực tiếp bán</p><a href="#cart">Giỏ hàng (<span class="n">${0}</span>)</a></div></div>${real.length?'':'<p><small>Đang hiển thị danh mục mẫu với hình minh họa.</small></p>'}`;
+const head=`<div class="shophead"><img src="assets/shop.webp" alt=""><div><h2>Mộc Shop</h2><p>Sản phẩm do Mộc trực tiếp bán</p><a href="#cart">Giỏ hàng (<span class="n">${0}</span>)</a></div></div>${real.length?'':'<p><small>Chưa có sản phẩm được xuất bản.</small></p>'}`;
 let cat='Tất cả',side='front',sel='Vai gáy';
 const shop=full=>head+`<p>${['Tất cả',...new Set(SP.map(x=>x.category).filter(Boolean))].map(c=>`<button class="chip" data-n="cat" data-v="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}</button>`).join('')}</p>`+(cat!=='Tất cả'?grid(SP.filter(x=>x.category===cat)):`<h3>Sản phẩm nổi bật</h3>${grid(SP.filter(x=>x.featured).slice(0,4))}<h3>Sản phẩm mới</h3>${grid(SP.filter(x=>x.isNew).slice(0,4))}`)+(full?(cat==='Tất cả'?`<h3>Tất cả sản phẩm</h3>${grid(SP)}`:''):'<p><a href="#shop">Xem tất cả sản phẩm</a></p>');
 // Bản đồ cơ thể: [mặt, x, y, rx, ry, đối xứng]
@@ -22,12 +22,12 @@ const items=f=>rows.filter(f).map(x=>`<p><b>${esc(x.title)}</b> ${esc(x.descript
 return `<h3>${sel}</h3><p>${TIP[sel][0]}</p><p><b>Vận động nhẹ:</b> ${TIP[sel][1]}</p>`+box('Bài tập dưỡng sinh',items(x=>x.method&&!/Massage|Giãn|Xoa/.test(x.method)))+box('Massage và giãn cơ',items(x=>/Massage|Giãn|Xoa/.test(x.method||'')))+box('Video hướng dẫn',items(x=>x.videoUrl))+box('Huyệt đạo, kinh lạc',items(x=>/Huyệt|Kinh/.test(x.category||'')))+box('Bài viết liên quan',items(x=>!x.method&&!/Huyệt|Kinh/.test(x.category||'')))+box('Sản phẩm Mộc Shop',sp.length?grid(sp):'')+box('Sản phẩm affiliate','')+`<p><small>Thông tin chăm sóc chung, không dùng để chẩn đoán. Đau nhiều, kéo dài, tê yếu, chấn thương hoặc đang mang thai: hãy hỏi bác sĩ.</small></p><a href="#studio">Mở Mộc Studio với vùng này</a>`}
 const bodymap=()=>`<h2>Bản đồ cơ thể</h2><p>Chạm vào hình hoặc chọn tên vùng</p>${sides('data-n="side"')}<div class="bm">${fig(side,[sel],'data-n="rg"')}<div class="list">${names(side).map(n=>`<button class="chip" data-n="rg" data-v="${n}" aria-pressed="${n===sel}">${n}</button>`).join('')}</div><div class="info" aria-live="polite">${info()}</div></div>`;
 const oldMap=map;map=isFace=>isFace?oldMap(true):sides('data-n="sside"')+`<div class="bm studio">${fig(side,areas,'data-act="area"')}<div class="list">${names(side).map(n=>`<button class="chip" data-act="area" data-val="${n}" data-v="${n}" aria-pressed="${areas.includes(n)}">${n}</button>`).join('')}</div></div>`;
-function cartPage(){const m={};cart.forEach(n=>m[n]=(m[n]||0)+1);const rows=Object.entries(m),items=rows.map(([n,q])=>({n,q,p:SP.find(x=>x.name===n)}));const all=items.every(i=>i.p&&i.p.price);
-return `<h1>Giỏ hàng</h1>${items.map(i=>`<article><b>${esc(i.n)}</b><p>${i.p?price(i.p):''}</p><button data-n="less" data-v="${esc(i.n)}">−</button> ${i.q} <button data-n="add" data-v="${esc(i.n)}">+</button></article>`).join('')||'<p>Giỏ hàng đang trống.</p>'}${rows.length&&all?`<h3>Tạm tính: ${vnd(items.reduce((s,i)=>s+(i.p.sale||i.p.price)*i.q,0))}</h3>`:''}<p>Đặt hàng và thanh toán trực tuyến chưa mở.</p><a href="#shop">Tiếp tục xem sản phẩm</a>`}
+function cartPage(){const rows=MOC_CART.rows(cart);
+return `<h1>Giỏ hàng</h1>${rows.map(({product:p,quantity:q})=>`<article data-cart-id="${esc(p.id)}"><b>${esc(p.name)}</b><p>${price(p)}</p><button data-n="less" data-v="${esc(p.id)}" aria-label="Giảm số lượng ${esc(p.name)}">−</button> <span data-quantity>${q}</span> <button data-n="add" data-v="${esc(p.id)}" aria-label="Tăng số lượng ${esc(p.name)}" ${q>=MOC_CART.limit(p)?'disabled':''}>+</button></article>`).join('')||'<p>Giỏ hàng đang trống.</p>'}${rows.length?`<h3>Tạm tính: ${vnd(rows.reduce((s,{product:p,quantity:q})=>s+p.price*q,0))}</h3><p><a href="#checkout">Tiếp tục thanh toán</a></p>`:''}<a href="#shop">Tiếp tục xem sản phẩm</a>`}
 const sec=(id,h)=>`<section class="sec" id="${id}">${h}</section>`;
 const prev=render;render=function(){const p=location.hash.slice(1)||'home';if(p==='studio'){const base=areas.filter(a=>R[a]);areas=[...new Set(base.flatMap(a=>[a,...AL[a]||[]]))]}prev();const app=$('app');
 if(p==='shop')app.innerHTML=shop(true);if(p==='cart')app.innerHTML=cartPage();
-const d=p.startsWith('sp-')&&SP[p.slice(3)];if(d)app.innerHTML=`<div class="detail"><img src="${esc(d.image||'assets/shop.webp')}" alt="${esc(d.name)}"><div><h1>${esc(d.name)}</h1><p>${price(d)}</p><p>${esc(d.description||'Mô tả đang được cập nhật.')}</p>${actions(d.name)}<p><a href="#shop">Về cửa hàng</a></p></div></div>`;
+const d=p.startsWith('sp-')&&SP[p.slice(3)];if(d)app.innerHTML=`<div class="detail"><img src="${esc(d.image||'assets/shop.webp')}" alt="${esc(d.name)}"><div><h1>${esc(d.name)}</h1><p>${price(d)}</p><p>${esc(d.description||'Mô tả đang được cập nhật.')}</p>${actions(d.id)}<p><a href="#shop">Về cửa hàng</a></p></div></div>`;
 if(p==='home'){const find=t=>[...app.querySelectorAll('.sec')].find(s=>s.querySelector('h2')?.textContent.includes(t));const needs=find('Lắng nghe'),ex=find('Khám phá'),day=find('Một ngày');
 needs.querySelector('h2').insertAdjacentHTML('afterend','<p class="sub">Hôm nay, bạn cần điều gì?</p>');needs.insertAdjacentHTML('afterend',sec('bodymap',bodymap()));
 ex.querySelector('h2').textContent='Khám phá thế giới Mộc';ex.insertAdjacentHTML('beforeend',`</div><p class="quick">${['Yoga mặt','Phối trà','Phối cháo','Nhật ký'].map(n=>`<button class="chip" data-act="quick" data-val="${n}">${n}</button>`).join('')}</p>`);ex.append(ex.querySelector('.quick'));
@@ -36,8 +36,13 @@ const posts=data.filter(x=>x.status==='published'&&!x.method).slice(0,4);day.ins
 const muted=app.querySelector('.section .muted');if(affRows&&!affRows.length&&muted&&(p==='home'||p==='select'))muted.textContent='Sản phẩm chọn lọc đang được cập nhật.';
 document.querySelectorAll('.n').forEach(e=>e.textContent=cart.length)};
 function act(t){const n=t.dataset.n,v=t.dataset.v,y=scrollY;if(n==='cat')cat=v;if(n==='rg'){sel=v;if(!R[v][0].includes(side[0]))side=R[v][0]==='b'?'back':'front'}if(n==='side'){side=v;if(!R[sel][0].includes(v[0]))sel=v==='back'?'Vai gáy':'Mặt'}if(n==='sside')side=v;
-if(n==='add')cart.push(v);if(n==='less')cart.splice(cart.indexOf(v),1);if(n==='buy'&&!cart.includes(v))cart.push(v);save('moc-cart',cart);
-if(n==='rg')areas=[sel];if(n==='buy'){location.hash='cart';return}render();scrollTo(0,y);if(n==='add'&&location.hash!=='#cart')document.querySelectorAll(`[data-n=add][data-v="${v}"]`).forEach(b=>b.textContent='Đã thêm')}
+let outcome;
+if(['add','less','buy'].includes(n)){outcome=MOC_CART.update(cart,v,n);if(outcome.status==='missing')return;cart=outcome.values;MOC_CART.persist(cart)}
+if(n==='rg')areas=[sel];if(n==='buy'&&outcome.status!=='limit'){location.hash='cart';return}render();scrollTo(0,y);
+if((n==='add'||n==='buy')&&location.hash!=='#cart'){
+ const message=outcome.status==='limit'?'Đã đủ số lượng':'Đã thêm';
+ document.querySelectorAll('[data-n="'+n+'"]').forEach(b=>{if(b.dataset.v===v)b.textContent=message});
+}}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-n]');if(t)act(t)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.rg')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
 document.querySelector('header').insertAdjacentHTML('beforeend','<a class="cartlink" href="#cart" aria-label="Giỏ hàng">Giỏ (<span class="n">0</span>)</a>');
