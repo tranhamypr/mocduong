@@ -1,0 +1,8 @@
+MỘC DƯỠNG 4.0 — Bản vá cộng dồn từ ZIP 3.9 được cung cấp.
+1. Sao lưu repo và D1 trước khi cập nhật. Giải nén, chép public/ và src/ vào repo hiện tại, thay file trùng; KHÔNG xóa các file khác. Không phải repo đầy đủ, không thay wrangler hoặc secrets.
+2. Commit/push GitHub, đợi Cloudflare deploy, Ctrl+F5.
+3. Admin > Mộc Video: nhập link YouTube (watch, shorts, youtu.be) hoặc TikTok đầy đủ /video/ID, chọn chủ đề, trạng thái Xuất bản, hiện trang chủ, lưu. TikTok cần ảnh thumbnail riêng nếu muốn ảnh đúng video. Video riêng tư hoặc cấm nhúng có thể không phát; dùng link gốc.
+4. Kiểm tra /video và trang chủ; chọn tab, bấm phát. Trình phát chỉ tải khi bấm. Video nháp không được trả về catalog công khai.
+5. Mở một bài đã xuất bản: cuối bài có tối đa 4 sản phẩm mỗi nguồn, ưu tiên ID đã chọn trong khối sản phẩm, rồi danh mục tương ứng, rồi sản phẩm công khai khác. Nếu nguồn không có sản phẩm xuất bản thì không hiện khối nguồn đó. Các khối cũ vẫn giữ nguyên.
+6. Video lưu riêng trong settings D1 (id videos40), không cần migration. Không sửa cấu hình GA4, PayOS, R2 hay dữ liệu cũ.
+7. Kiểm tra lại thanh toán, đăng nhập, SEO sau deploy. Bản này đã kiểm tra cú pháp JS, chưa kiểm thử Cloudflare/D1 thực tế hoặc phát video trên trình duyệt.
