@@ -1,4 +1,5 @@
-import {HEALTH_IDS,healthEvent,healthHistory,runHealth} from './health.js';
+import {runSeoAudit} from './seo-audit.js';
+import {HEALTH_IDS,healthEvent,healthError500,healthHistory,runHealth} from './health.js';
 import {hex,equal,signed,payos,createPayment,paymentConfigured,validProviderOrder} from './payos.js';
 const categories=[['moc-tools','Dụng cụ dưỡng sinh'],['moc-kitchen','Trà và thực dưỡng'],['moc-mama','Chăm sóc mẹ'],['moc-face','Dưỡng nhan'],['moc-books','Sách dưỡng sinh']].map(([id,title])=>({id,value:id,title,label:title,name:title,slug:id}));
 const J=(v,status=200,headers={})=>Response.json(v,{status,headers:{'Cache-Control':'no-store',...headers}});
@@ -6,7 +7,7 @@ const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status
 const text=(v,max=5000)=>String(v??'').trim().slice(0,max);
 const id=v=>{v=text(v,100);if(!/^[a-zA-Z0-9_-]{1,100}$/.test(v))fail('ID không hợp lệ');return v};
 const url=v=>{if(!v)return '';try{const u=new URL(v);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href}catch{}return ''};
-const image=v=>/^\/(media)\/[a-z0-9-]+$/i.test(v||'')?v:/^assets\/[\w.-]+$/.test(v||'')?'/'+v:url(v);
+const image=v=>/^\/(media)\/[a-z0-9-]+$/i.test(v||'')?v:/^\/?assets\/[\w.-]+$/.test(v||'')?'/'+String(v).replace(/^\//,''):url(v);
 const requireDB=e=>{if(!e.DB)fail('Chưa gắn D1 DB',503)};
 const all=async(e,s,...p)=>(await e.DB.prepare(s).bind(...p).all()).results;
 const one=(e,s,...p)=>e.DB.prepare(s).bind(...p).first();
@@ -169,6 +170,23 @@ async function download(r,e,s,code,pid){
 }
 async function admin(r,e,p){
  await auth(r,e,'admin');const m=r.method;
+ if(p==='/api/admin/seo-audit'&&m==='GET'){
+  const internal=path=>new Request(new URL(path,r.url));
+  return J(await runSeoAudit(e,{
+   origin:siteOrigin(r,e),page:path=>seo(internal(path),e,path),
+   admin:()=>e.ASSETS.fetch(internal('/admin.html')),
+   catalog:async()=>({content:await published(e),products:await publicProducts(e),affiliate:await affList(e)}),
+   settings:()=>settings(e),history:()=>healthHistory(e),
+   media:()=>one(e,"SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN size>307200 THEN 1 ELSE 0 END),0) AS over FROM media_files WHERE key LIKE 'public/%' AND mime LIKE 'image/%'"),
+   orders:()=>all(e,'SELECT status, COUNT(*) AS count FROM orders GROUP BY status'),
+   event:async name=>{try{return JSON.parse((await one(e,'SELECT data FROM settings WHERE id=?','health_event_'+name))?.data||'{}')}catch{return {}}}
+  }));
+ }
+ if(p==='/api/admin/seo-analytics'&&m==='PUT'){
+  const b=await body(r,2000),ga=text(b.analytics,30);if(ga&&!/^G-[A-Z0-9]+$/.test(ga))fail('Measurement ID phải là G-...');
+  await run(e,"INSERT INTO settings(id,data) VALUES('master',?) ON CONFLICT(id) DO UPDATE SET data=json_set(settings.data,'$.analytics',?),updated=CURRENT_TIMESTAMP",JSON.stringify({analytics:ga}),ga);
+  return J({ok:true,analytics:ga});
+ }
  if(p==='/api/admin/health'&&m==='GET')return J({services:HEALTH_IDS,history:await healthHistory(e)});
  if(p==='/api/admin/health'&&m==='POST'){
   const b=await body(r,2000),ids=b.service==='all'?HEALTH_IDS:[b.service];
@@ -189,7 +207,7 @@ async function admin(r,e,p){
  return J({content:content.n,products:products.n,members:members.n,orders:orders.n,paid:orders.paid||0,revenue:orders.revenue,aff:aff.length,visits,bindings:{db:!!e.DB,media:!!e.MEDIA,payos:paymentConfigured(e),aff:!!e.AFF_TOKEN,backup:!!e.BACKUP,google:googleReady(e)}})
  }
  if(p==='/api/admin/import-content'&&m==='POST'){const list=await body(r,1000000);if(!Array.isArray(list)||list.length>200)fail('Nhập tối đa 200 bản ghi JSON');let imported=0,skipped=0;for(const x of list){if(!x||!x.id||!x.title){skipped++;continue}const k=id(x.id);if(await one(e,'SELECT id FROM content WHERE id=?',k)){skipped++;continue}const kind=['article','exercise','app','resource'].includes(x.kind)?x.kind:x.method?'exercise':'article';await run(e,'INSERT INTO content(id,kind,title,category,description,body,method,area,status) VALUES(?,?,?,?,?,?,?,?,?)',k,kind,text(x.title,200),text(x.category,100),text(x.description,5000),text(x.body||x.description,100000),text(x.method,100),text(x.area,100),'draft');imported++}return J({imported,skipped})}
- if(p==='/api/admin/settings'){if(m==='GET')return J(await settings(e));if(m==='PUT'){const b=await body(r),ga=text(b.analytics,30);if(ga&&!/^G-[A-Z0-9]+$/.test(ga))fail('Measurement ID phải là G-...');const v={title:text(b.title,160),description:text(b.description,300),analytics:ga,ogImage:image(b.ogImage),visual:{}};for(const k of ['banner','studio','face','mama','tea'])if(image(b.visual?.[k]))v.visual[k]=image(b.visual[k]);await run(e,"INSERT INTO settings(id,data) VALUES('master',?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP",JSON.stringify(v));return J({ok:true})}}
+ if(p==='/api/admin/settings'){if(m==='GET')return J(await settings(e));if(m==='PUT'){const b=await body(r),previous=await settings(e),ga=text(b.analytics??previous.analytics,30);if(ga&&!/^G-[A-Z0-9]+$/.test(ga))fail('Measurement ID phải là G-...');const verification=text(b.searchConsole??previous.searchConsole,200);if(verification&&!/^[A-Za-z0-9_-]+$/.test(verification))fail('Mã xác minh Search Console không hợp lệ');const v={...previous,title:text(b.title,160),description:text(b.description,300),analytics:ga,searchConsole:verification,ogImage:image(b.ogImage),visual:{}};for(const k of ['banner','studio','face','mama','tea'])if(image(b.visual?.[k]))v.visual[k]=image(b.visual[k]);await run(e,"INSERT INTO settings(id,data) VALUES('master',?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP",JSON.stringify(v));return J({ok:true})}}
  if(p==='/api/admin/members'&&m==='GET')return J(await all(e,'SELECT id,username,name,status,created FROM members ORDER BY created DESC'));
  if(p==='/api/admin/members'&&m==='PUT'){const b=await body(r);if(!['active','disabled'].includes(b.status))fail('Trạng thái sai');await run(e,'UPDATE members SET status=? WHERE id=?',b.status,id(b.id));if(b.status==='disabled')await run(e,'DELETE FROM sessions WHERE member_id=?',b.id);return J({ok:true})}
  if(p==='/api/admin/orders'&&m==='GET')return J((await all(e,'SELECT o.*,m.username FROM orders o LEFT JOIN members m ON m.id=o.member_id ORDER BY o.created DESC LIMIT 500')).map(o=>({...safeOrder(o),username:o.username,shipping:JSON.parse(o.shipping)})));
@@ -216,23 +234,36 @@ async function backup(e){
 async function seo(r,e,p){
  const origin=siteOrigin(r,e),s=e.DB?await settings(e):{};
  if(p==='/robots.txt')return new Response('User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /payment-return\nSitemap: '+origin+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain'}});
- if(p==='/sitemap.xml'){const c=e.DB?await published(e):[],pr=e.DB?await publicProducts(e):[];const paths=['/','/shop','/select','/studio','/library','/kitchen','/face',...c.map(x=>'/bai/'+encodeURIComponent(x.id)),...pr.map(x=>'/san-pham/'+encodeURIComponent(x.id))];return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(x=>'<url><loc>'+esc(origin+x)+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public,max-age=300'}})}
- const detail=p.match(/^\/(bai|san-pham)\/([\w-]+)$/);
- let record=null;if(detail&&e.DB){record=detail[1]==='bai'?(await published(e)).find(x=>x.id===detail[2]):(await publicProducts(e)).find(x=>x.id===detail[2]);if(!record)return new Response('Không tìm thấy',{status:404})}
- const title=record?.title||record?.name||({ '/shop':'Mộc Shop','/select':'Mộc Select','/studio':'Mộc Studio','/library':'Thư viện','/kitchen':'Mộc Bếp','/face':'Dưỡng nhan'})[p]||s.title||'Mộc Dưỡng · Hiểu cơ thể – Yêu bản thân';
+ if(p==='/sitemap.xml'){const c=e.DB?await published(e):[],pr=e.DB?await publicProducts(e):[],aff=e.DB?await affList(e):[];const paths=['/','/shop','/select','/studio','/library','/bai-viet','/kitchen','/face',...c.map(x=>'/bai/'+encodeURIComponent(x.id)),...pr.map(x=>'/san-pham/'+encodeURIComponent(x.id)),...aff.map(x=>'/moc-select/'+encodeURIComponent(x.id))];return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(x=>'<url><loc>'+esc(origin+x)+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public,max-age=300'}})}
+ const detail=p.match(/^\/(bai|san-pham|moc-select)\/([\w-]+)$/);
+ if(/^\/(bai|san-pham|moc-select)\//.test(p)&&!detail)return new Response('Không tìm thấy',{status:404});
+ let record=null;if(detail&&e.DB){record=detail[1]==='bai'?(await published(e)).find(x=>x.id===detail[2]):(detail[1]==='san-pham'?await publicProducts(e):await affList(e)).find(x=>x.id===detail[2]);if(!record)return new Response('Không tìm thấy',{status:404})}
+ const title=record?.title||record?.name||({ '/shop':'Mộc Shop','/select':'Mộc Select','/studio':'Mộc Studio','/library':'Thư viện Mộc Dưỡng','/bai-viet':'Bài viết Mộc Dưỡng','/kitchen':'Mộc Bếp','/face':'Dưỡng nhan'})[p]||s.title||'Mộc Dưỡng · Hiểu cơ thể – Yêu bản thân';
  const desc=record?.description||s.description||'Khám phá dưỡng sinh, chăm sóc bản thân và sống thuận tự nhiên cùng Mộc.';
- const canonical=origin+p,metadata=(p==='/payment-return'?'<meta name="robots" content="noindex,nofollow">':'')+'<meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(new URL(record?.image||s.ogImage||'/assets/hero.webp',origin).href)+'">';
- const ld=record?{'@context':'https://schema.org','@type':detail[1]==='bai'?'Article':'Product',name:title,description:desc,url:canonical,...(detail[1]==='san-pham'?{offers:{'@type':'Offer',price:record.price,priceCurrency:'VND'}}:{headline:title})}:{'@context':'https://schema.org','@type':'WebSite',name:'Mộc Dưỡng',url:origin};
- const a=await e.ASSETS.fetch(new Request(origin+'/index.html'));let html=await a.text();
- html=html.replace(/<title>[^<]*<\/title>/,'<title>'+esc(title)+'</title>'+metadata+'<script type="application/ld+json">'+JSON.stringify(ld).replace(/</g,'\\u003c')+'</script>');
- if(record)html=html.replace('<main id="app"></main>','<main id="app"><article><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p><p>'+esc(record.body||'')+'</p></article></main>');
+ const canonical=origin+p,verification=p==='/'&&/^[A-Za-z0-9_-]{1,200}$/.test(s.searchConsole||'')?'<meta name="google-site-verification" content="'+esc(s.searchConsole)+'">':'',metadata=verification+(p==='/payment-return'?'<meta name="robots" content="noindex,nofollow">':'')+'<meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(new URL(record?.image||s.ogImage||'/assets/hero.webp',origin).href)+'">';
+ const ld=record?{'@context':'https://schema.org','@type':detail[1]==='bai'?'Article':detail[1]==='san-pham'?'Product':'WebPage',name:title,description:desc,url:canonical,...(detail[1]==='san-pham'?{offers:{'@type':'Offer',price:record.price,priceCurrency:'VND'}}:detail[1]==='bai'?{headline:title}:{})}:{'@context':'https://schema.org','@type':'WebSite',name:'Mộc Dưỡng',url:origin};
+ const a=await e.ASSETS.fetch(new Request(origin+'/index.html'));if(!a.ok)return new Response('Chưa tải được website',{status:503});let html=await a.text();
+ html=html.replace(/<title>[^<]*<\/title>/,()=>'<title>'+esc(title)+'</title>'+metadata+'<script type="application/ld+json">'+JSON.stringify(ld).replace(/</g,'\\u003c')+'</script>');
+ const plain=v=>String(v??'').replace(/^MOC_RICH_V1:/,'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+ const summary=v=>{const x=plain(v);return x.length>150?x.slice(0,150)+'…':x};
+ const linkCard=(x,type)=>'<article><h2><a href="/'+type+'/'+encodeURIComponent(x.id)+'">'+esc(x.title||x.name)+'</a></h2><p>'+esc(summary(x.description))+'</p></article>';
+ let initial='';
+ if(record){const type=detail[1];initial='<article><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p>'+(type==='san-pham'?'<p>Giá: '+esc(record.price)+' VNĐ</p>':'')+'<p>'+esc(plain(type==='bai'?record.body:record.details))+'</p><p><a href="'+(type==='bai'?'/bai-viet':type==='moc-select'?'/select':'/shop')+'">Xem thêm</a></p></article>'}
+ else if(e.DB&&['/','/bai-viet','/library','/shop','/select'].includes(p)){
+  const c=!['/shop','/select'].includes(p)?await published(e):[],pr=p==='/'||p==='/shop'?await publicProducts(e):[],articles=c.filter(x=>!x.kind||x.kind==='article');
+  initial='<h1>'+esc(title)+'</h1>';
+  if(!['/shop','/select'].includes(p))initial+='<section><h2>Bài viết</h2>'+(p==='/'?articles.slice(0,4):p==='/bai-viet'?articles:c).map(x=>linkCard(x,'bai')).join('')+(p==='/'?'<a href="/bai-viet">Xem tất cả bài viết</a>':'')+'</section>';
+  if(p==='/'||p==='/shop')initial+='<section><h2>Mộc Shop</h2>'+(p==='/'?pr.slice(0,4):pr).map(x=>linkCard(x,'san-pham')).join('')+(p==='/'?'<a href="/shop">Xem tất cả sản phẩm</a>':'')+'</section>';
+  if(p==='/'||p==='/select'){const aff=await affList(e);initial+='<section><h2>Mộc Select</h2>'+(p==='/'?aff.slice(0,4):aff).map(x=>linkCard(x,'moc-select')).join('')+(p==='/'?'<a href="/select">Xem tất cả Mộc Select</a>':'')+'</section>'}
+ }
+ if(initial)html=html.replace('<main id="app"></main>',()=>'<main id="app">'+initial+'</main>');
  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});
 }
 async function route(r,e,ctx){
  const u=new URL(r.url),p=u.pathname,m=r.method;
  if(p==='/api/health')return J({ok:true,db:!!e.DB,media:!!e.MEDIA,admin:!!e.ADMIN_PASSWORD,payos:paymentConfigured(e),aff:!!e.AFF_TOKEN,backup:!!e.BACKUP,google:googleReady(e)});
  if(p.startsWith('/media/')){if(!e.MEDIA)fail('Chưa kết nối R2',503);if(!/^\/media\/[\w-]+$/.test(p))fail('Không tìm thấy',404);const o=await e.MEDIA.get('public/'+p.slice(7));if(!o)fail('Không có ảnh',404);return new Response(o.body,{headers:{'Content-Type':o.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'public,max-age=31536000,immutable'}})}
- if(!p.startsWith('/api/')){if(p==='/admin'){return Response.redirect(u.origin+'/admin.html',302)}if(p==='/'||['/shop','/select','/studio','/library','/kitchen','/face','/payment-return','/sitemap.xml','/robots.txt'].includes(p)||/^\/(bai|san-pham)\//.test(p))return seo(r,e,p);return e.ASSETS.fetch(r)}
+ if(!p.startsWith('/api/')){if(p==='/admin'){return Response.redirect(u.origin+'/admin.html',302)}if(p==='/'||['/shop','/select','/studio','/library','/bai-viet','/kitchen','/face','/payment-return','/sitemap.xml','/robots.txt'].includes(p)||/^\/(bai|san-pham|moc-select)\//.test(p))return seo(r,e,p);return e.ASSETS.fetch(r)}
  requireDB(e);
  if(m==='GET'&&['/api/auth/google/start','/api/auth/google/callback'].includes(p))return googleLogin(r,e,p);
  if(p==='/api/payments/webhook'&&m==='POST')return webhook(r,e);
@@ -259,5 +290,6 @@ async function route(r,e,ctx){
  fail('Không tìm thấy',404);
 }
 export default {async fetch(r,e,ctx){let res;try{res=await route(r,e,ctx)}catch(x){if(!x.status)console.error('Moc API:',x.name);res=J({error:x.status?x.message:'Lỗi hệ thống; kiểm tra DB, R2 hoặc kết nối'},x.status||500)}
- const h=new Headers(res.headers);h.set('X-Content-Type-Options','nosniff');h.set('X-Frame-Options','DENY');h.set('Referrer-Policy','strict-origin-when-cross-origin');h.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h})},
+ if(res.status===500)await healthError500(e);
+ const h=new Headers(res.headers);if(/^\/(?:admin(?:\.html)?(?:\/|$)|api\/|payment-return(?:\/|$))/.test(new URL(r.url).pathname))h.set('X-Robots-Tag','noindex, nofollow');h.set('X-Content-Type-Options','nosniff');h.set('X-Frame-Options','DENY');h.set('Referrer-Policy','strict-origin-when-cross-origin');h.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h})},
  async scheduled(event,e,ctx){ctx.waitUntil((async()=>{if(e.DB){await run(e,'DELETE FROM sessions WHERE expires<?',Date.now());await run(e,'DELETE FROM attempts WHERE at<?',Date.now()-86400000)}if(e.BACKUP&&e.MEDIA)await backup(e)})())}}

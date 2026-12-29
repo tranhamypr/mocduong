@@ -23,7 +23,16 @@ const schema={
 export async function healthEvent(e,name){
  // Best effort telemetry: an unavailable log must never block authentication, webhooks or AFF synchronization.
  if(!['google','webhook','aff'].includes(name))return;
- try{await e.DB.prepare("INSERT INTO settings(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP").bind('health_event_'+name,JSON.stringify({at:new Date().toISOString()})).run()}catch{}
+ try{
+  const at=new Date().toISOString();
+  if(name==='webhook')await e.DB.prepare("INSERT INTO settings(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=json_set(settings.data,'$.at',?,'$.count',COALESCE(json_extract(settings.data,'$.count'),0)+1),updated=CURRENT_TIMESTAMP").bind('health_event_'+name,JSON.stringify({at,count:1}),at).run();
+  else await e.DB.prepare("INSERT INTO settings(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP").bind('health_event_'+name,JSON.stringify({at})).run();
+ }catch{}
+
+}
+export async function healthError500(e){
+ if(!e.DB)return;
+ try{const at=new Date().toISOString();await e.DB.prepare("INSERT INTO settings(id,data) VALUES('health_event_500',?) ON CONFLICT(id) DO UPDATE SET data=json_set(settings.data,'$.at',?,'$.count',COALESCE(json_extract(settings.data,'$.count'),0)+1),updated=CURRENT_TIMESTAMP").bind(JSON.stringify({at,count:1}),at).run()}catch{}
 }
 export async function healthHistory(e){
  const {results}=await e.DB.prepare("SELECT target FROM audit WHERE action='health_check' AND actor='system-health' ORDER BY id DESC LIMIT 20").all();
