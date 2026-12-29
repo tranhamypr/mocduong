@@ -169,14 +169,14 @@ async function download(r,e,s,code,pid){
  return new Response(obj.body,{headers:{'Content-Type':'application/octet-stream','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(obj.customMetadata?.name||(await one(e,'SELECT name FROM media_files WHERE key=?',x.file_key))?.name||'moc-download'),'Cache-Control':'private,no-store'}});
 }
 function videoRecord(b){
- const u=new URL(b.url);if(u.protocol!=='https:'||u.username||u.password)fail('Chỉ dùng HTTPS');let platform,videoId;
+ let u;try{u=new URL(String(b.url||'').trim())}catch{fail('Đường dẫn video không hợp lệ')}if(u.protocol!=='https:'||u.username||u.password)fail('Chỉ dùng HTTPS');let platform,videoId;
  if(['youtube.com','www.youtube.com','m.youtube.com','youtu.be'].includes(u.hostname)){platform='youtube';videoId=u.hostname==='youtu.be'?u.pathname.slice(1):u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)$/)?.[1];if(!/^[\w-]{11}$/.test(videoId||''))fail('Link YouTube không hợp lệ')}
  else if(['www.tiktok.com','tiktok.com'].includes(u.hostname)){platform='tiktok';videoId=u.pathname.match(/\/video\/(\d+)$/)?.[1];if(!videoId)fail('Dùng link TikTok đầy đủ có /video/ID')}
  else fail('Chỉ hỗ trợ YouTube và TikTok');
  const title=text(b.title,200),category=text(b.category,100);if(!title||!category)fail('Thiếu tiêu đề hoặc danh mục');return {id:id(b.id||crypto.randomUUID()),title,category,platform,videoId,url:u.href,image:image(b.image),featured:!!b.featured,status:b.status==='published'?'published':'draft',sort:Math.max(0,Math.min(9999,Number(b.sort)||0))};
 }
 async function videoRows(e){const row=await one(e,"SELECT data FROM settings WHERE id='videos40'");return row?JSON.parse(row.data):[]}
-async function videoAdmin(r,e){const rows=await videoRows(e);if(r.method==='GET')return J(rows);const b=await body(r);let next;if(r.method==='DELETE')next=rows.filter(x=>x.id!==id(b.id));else if(r.method==='POST'){let v;try{v=videoRecord(b)}catch(err){fail(err.message||'Link không hợp lệ')}next=[...rows.filter(x=>x.id!==v.id),v];if(next.length>500)fail('Tối đa 500 video')}else fail('Method',405);await run(e,"INSERT INTO settings(id,data) VALUES('videos40',?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP",JSON.stringify(next));return J({ok:true})}
+async function videoAdmin(r,e){const rows=await videoRows(e);if(r.method==='GET')return J(rows);const b=await body(r);let next;if(r.method==='DELETE')next=rows.filter(x=>x.id!==id(b.id));else if(r.method==='POST'){let v;try{v=videoRecord(b)}catch(err){fail(err.message||'Link không hợp lệ')}next=[...rows.filter(x=>x.id!==v.id),v];if(next.length>500)fail('Tối đa 500 video')}else fail('Method',405);try{await run(e,"INSERT INTO settings(id,data) VALUES('videos40',?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP",JSON.stringify(next))}catch(err){console.error('Moc video storage:',err.message);fail('Không ghi được video vào D1 (settings). Kiểm tra nhật ký Worker.',500)}return J({ok:true})}
 async function admin(r,e,p){
  await auth(r,e,'admin');const m=r.method;
  if(p==='/api/admin/videos')return videoAdmin(r,e);
