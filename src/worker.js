@@ -176,7 +176,19 @@ function videoRecord(b){
  const title=text(b.title,200),category=text(b.category,100);if(!title||!category)fail('Thiếu tiêu đề hoặc danh mục');return {id:id(b.id||crypto.randomUUID()),title,category,platform,videoId,url:u.href,image:image(b.image),featured:!!b.featured,status:b.status==='published'?'published':'draft',sort:Math.max(0,Math.min(9999,Number(b.sort)||0))};
 }
 async function videoRows(e){const row=await one(e,"SELECT data FROM settings WHERE id='videos40'");return row?JSON.parse(row.data):[]}
-async function videoAdmin(r,e){const rows=await videoRows(e);if(r.method==='GET')return J(rows);const b=await body(r);let next;if(r.method==='DELETE')next=rows.filter(x=>x.id!==id(b.id));else if(r.method==='POST'){let v;try{v=videoRecord(b)}catch(err){fail(err.message||'Link không hợp lệ')}next=[...rows.filter(x=>x.id!==v.id),v];if(next.length>500)fail('Tối đa 500 video')}else fail('Method',405);try{await run(e,"INSERT INTO settings(id,data) VALUES('videos40',?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP",JSON.stringify(next))}catch(err){console.error('Moc video storage:',err.message);fail('Không ghi được video vào D1 (settings). Kiểm tra nhật ký Worker.',500)}return J({ok:true})}
+async function videoAdmin(r,e){
+ const rows=await videoRows(e);if(r.method==='GET')return J(rows);
+ const b=await body(r);let next, savedId;
+ if(r.method==='DELETE'){savedId=id(b.id);next=rows.filter(x=>x.id!==savedId)}
+ else if(r.method==='POST'){const v=videoRecord(b);savedId=v.id;next=[...rows.filter(x=>x.id!==v.id),v];if(next.length>500)fail('Tối đa 500 video')}
+ else fail('Method',405);
+ try{
+ const result=await run(e,"INSERT INTO settings(id,data) VALUES('videos40',?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP",JSON.stringify(next));
+ if(result?.success===false)throw Error('D1 trả về success=false');
+ const verified=await videoRows(e);if(verified.some(x=>x.id===savedId)!==(r.method==='POST'))throw Error('Đọc lại D1 không khớp');
+ }catch(err){console.error('Moc video storage:',err.message);fail('D1 không xác nhận lưu video: '+String(err.message).slice(0,240),500)}
+ return J({ok:true,id:savedId,version:'4.1.2'});
+}
 async function admin(r,e,p){
  await auth(r,e,'admin');const m=r.method;
  if(p==='/api/admin/videos')return videoAdmin(r,e);
