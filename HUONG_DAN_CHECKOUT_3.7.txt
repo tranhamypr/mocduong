@@ -1,0 +1,34 @@
+MỘC DƯỠNG — Checkout Premium 3.7
+Bản vá dựa trên mocduong-main (1).zip ngày 29/12/2026.
+
+CẬP NHẬT GITHUB
+1. Giải nén ZIP.
+2. Chép thư mục public/ và tests/ vào thư mục gốc repo mocduong, chọn thay thế file trùng.
+   Nếu repo đã chỉnh sửa sau bản source nêu trên, so sánh trước khi ghi đè.
+3. Commit (gợi ý: "Redesign Moc Duong checkout UI") và push. Nếu Worker kết nối GitHub,
+   chờ Cloudflare deploy; nếu không, deploy bằng quy trình hiện có.
+4. Dùng Ctrl+F5 rồi thử giỏ hàng, đăng nhập, thanh toán trên máy tính/điện thoại.
+
+FILES WEBSITE CẦN CẬP NHẬT
+public/index.html — thêm stylesheet, cập nhật cache version.
+public/bootstrap.js — cập nhật cache version các script.
+public/master-public.js — checkout responsive, tổng tiền và trạng thái thanh toán.
+public/checkout.css — giao diện mới, phạm vi riêng trang checkout.
+
+KHÔNG CẦN migration D1, đổi R2, đổi PayOS secret hoặc webhook.
+Không thay API tạo đơn, server tính giá, quyền tải file hay luồng nhận xác nhận PayOS.
+Sản phẩm vật lý: tên tài khoản tự điền, yêu cầu tên, số điện thoại, địa chỉ.
+Sản phẩm số: không yêu cầu địa chỉ hoặc điện thoại, tải trong đơn hàng sau xác nhận.
+Giá trị email và hồ sơ giao hàng lưu sẵn không được backend hiện tại hỗ trợ nên không thêm
+ô nhập email gây hiểu lầm; thông tin người nhận không ghi vào hồ sơ thành viên.
+Hình sản phẩm lấy từ catalog thật, fallback ảnh Mộc Shop. Nền kem/xanh thảo mộc bằng CSS
+thay vì sao chép họa tiết tranh minh họa của mockup. Menu thương hiệu hiện tại được giữ.
+
+KIỂM THỬ
+npm test: 12/12 đạt (gồm kiểm thử PayOS hiện có và 3 kiểm thử checkout mới).
+node --check: đạt.
+tests/checkout-browser.py: kiểm thử UI bằng dữ liệu giả lập, không tạo đơn thật.
+Chưa chạy thành công kiểm thử trình duyệt do executable Chromium trong môi trường thiếu.
+Chưa xác nhận trực quan layout cuối trên browser thực hoặc thanh toán PayOS production.
+Đề nghị kiểm tra 1 giao dịch nhỏ khi triển khai, rồi đối chiếu đơn hàng và quyền tải.
+
