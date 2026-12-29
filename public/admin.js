@@ -95,21 +95,22 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pick
 
 let videoRows40=[];
 async function videoPage40(){const [rows,cats]=await Promise.all([api('videos'),api('categories')]);videoRows40=rows;const topics=[...new Set(['Đông y Việt Nam','Trung y','Dược liệu','Kinh lạc','Huyệt đạo','Dưỡng sinh theo mùa',...categoryPresets.content,...cats.filter(x=>['content','resource'].includes(x.kind)).map(x=>x.name),...rows.map(x=>x.category)])];return '<h1>Mộc Video</h1><div id="video40-editor">'+videoForm40({},topics)+'</div>'+table(['Tiêu đề','Chủ đề','Trạng thái','Thao tác'],rows,x=>`<tr><td>${E(x.title)}</td><td>${E(x.category)}</td><td>${badge(x.status)}</td><td><button data-v40-edit="${E(x.id)}">Sửa</button> <button data-v40-delete="${E(x.id)}" class="danger">Xóa</button></td></tr>`)}
-function videoForm40(x,topics){return panel('Thêm / sửa video',`<form id="video40-form"><input type="hidden" name="id" value="${E(x.id||'')}"><div class="form-grid">${field('title','Tiêu đề',x.title,'text','required')}${field('url','Link YouTube hoặc TikTok đầy đủ',x.url,'url','required')}${select('category','Chủ đề',topics.map(t=>[t,t]),x.category||topics[0])}${field('image','Ảnh thumbnail (tùy chọn)',x.image)}${select('featured','Hiện trang chủ',[['1','Có'],['0','Không']],x.featured===false?'0':'1')}${select('status','Trạng thái',[['draft','Nháp'],['published','Xuất bản']],x.status||'draft')}${field('sort','Thứ tự (nhỏ trước)',x.sort||0,'number','min="0" max="9999"')}</div><button type="submit">Lưu video</button><p data-video-status role="status" aria-live="polite"></p></form>`)}
+function videoForm40(x,topics){return panel('Thêm / sửa video',`<form id="video40-form" novalidate><input type="hidden" name="id" value="${E(x.id||'')}"><div class="form-grid">${field('title','Tiêu đề',x.title,'text','required')}${field('url','Link YouTube hoặc TikTok đầy đủ',x.url,'url','required')}${select('category','Chủ đề',topics.map(t=>[t,t]),x.category||topics[0])}${field('image','Ảnh thumbnail (tùy chọn)',x.image)}${select('featured','Hiện trang chủ',[['1','Có'],['0','Không']],x.featured===false?'0':'1')}${select('status','Trạng thái',[['draft','Nháp'],['published','Xuất bản']],x.status||'draft')}${field('sort','Thứ tự (nhỏ trước)',x.sort||0,'number','min="0" max="9999"')}</div><button type="button" data-video-save>Lưu video</button><p data-video-status role="status" aria-live="polite"></p></form>`)}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-v40-edit],[data-v40-delete]');if(!b)return;try{if(b.dataset.v40Edit){const topics=[...document.querySelectorAll('#video40-form [name=category] option')].map(o=>o.value);document.getElementById('video40-editor').innerHTML=videoForm40(videoRows40.find(x=>x.id===b.dataset.v40Edit),topics)}else if(confirm('Xóa video này?')){await api('videos','DELETE',{id:b.dataset.v40Delete});await loadPage()}}catch(err){notice(err.message,true)}});
 
 // Dedicated video form handler, independent of other admin editors.
-document.addEventListener('submit',async e=>{
- const f=e.target;if(f.id!=='video40-form')return;e.preventDefault();
- const status=f.querySelector('[data-video-status]'),button=f.querySelector('button[type=submit]');
+async function saveVideo413(f){
+ const status=f.querySelector('[data-video-status]'),button=f.querySelector('[data-video-save]');
  if(button.disabled)return;button.disabled=true;status.style.color='';status.textContent='Đang lưu video vào D1…';
  try{
- const data=Object.fromEntries(new FormData(f));data.url=data.url.trim();data.featured=data.featured==='1';data.sort=Number(data.sort);
- const saved=await api('videos','POST',data);if(!saved.ok||!saved.id)throw Error('Worker chưa cập nhật 4.1.2 hoặc không trả ID video');
+ const data=Object.fromEntries(new FormData(f));data.url=data.url.trim();data.title=data.title.trim();if(!data.title||!data.category)throw Error('Nhập tiêu đề và chọn chủ đề');if(!/^https:\/\//i.test(data.url))throw Error('Nhập link video HTTPS đầy đủ');data.featured=data.featured==='1';data.sort=Number(data.sort);
+ const saved=await api('videos','POST',data);if(!saved.ok||!saved.id)throw Error('Worker chưa cập nhật 4.1.3 hoặc không trả ID video');
  f.elements.id.value=saved.id;
  const list=await api('videos');if(!list.some(v=>v.id===saved.id))throw Error('Không tìm thấy video sau khi ghi D1');
  await loadPage();notice('Đã lưu và xác nhận video trên D1');
  const target=document.querySelector('[data-video-status]');if(target)target.textContent='Đã lưu video thành công.';
  }catch(err){status.style.color='#a12626';status.textContent='Không lưu được: '+err.message;notice(status.textContent,true)}finally{button.disabled=false}
-},true);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-video-save]');if(!b)return;e.preventDefault();saveVideo413(b.closest('form'))},true);
+document.addEventListener('submit',e=>{if(e.target.id==='video40-form'){e.preventDefault();saveVideo413(e.target)}},true);
 document.addEventListener('invalid',e=>{const f=e.target.form;if(f?.id==='video40-form'){const status=f.querySelector('[data-video-status]');status.style.color='#a12626';status.textContent='Kiểm tra trường '+e.target.name+': '+e.target.validationMessage}},true);
