@@ -1,0 +1,1 @@
+Bản vá 4.1.2: ghi và đọc lại D1, thông báo lỗi tại form. Upload đè public/admin.js, public/admin.html, src/worker.js vào repo hiện có. Không xóa file khác. Kiểm thử mock D1, chưa deploy thật.
