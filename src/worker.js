@@ -1,3 +1,4 @@
+import {HEALTH_IDS,healthEvent,healthHistory,runHealth} from './health.js';
 import {hex,equal,signed,payos,createPayment,paymentConfigured,validProviderOrder} from './payos.js';
 const categories=[['moc-tools','Dụng cụ dưỡng sinh'],['moc-kitchen','Trà và thực dưỡng'],['moc-mama','Chăm sóc mẹ'],['moc-face','Dưỡng nhan'],['moc-books','Sách dưỡng sinh']].map(([id,title])=>({id,value:id,title,label:title,name:title,slug:id}));
 const J=(v,status=200,headers={})=>Response.json(v,{status,headers:{'Cache-Control':'no-store',...headers}});
@@ -63,6 +64,7 @@ async function googleLogin(r,e,p){
   const member=await one(e,'SELECT id,status FROM members WHERE id=?',mid);if(!member||member.status!=='active')return finish(true);
   const sessionToken=randomToken(),old=cookie(r);if(old)await run(e,'DELETE FROM sessions WHERE hash=?',await hash(old));
   await run(e,'INSERT INTO sessions VALUES(?,?,?,?)',await hash(sessionToken),'member',mid,Date.now()+43200000);
+  await healthEvent(e,'google');
   h.append('Set-Cookie','moc_session='+sessionToken+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200');return finish(false);
  }catch{return finish(true)}
 }
@@ -118,7 +120,7 @@ async function webhook(r,e){
  if(!o)return J({success:true}); // payOS gửi webhook mẫu khi đăng ký
  if(o.payment_link_id&&b.data.paymentLinkId!==o.payment_link_id)fail('Mã thanh toán không khớp',409);
  if(b.data.code!=='00')return J({success:true});
- await reconcile(e,o);return J({success:true});
+ await reconcile(e,o);await healthEvent(e,'webhook');return J({success:true});
 }
 function parseBlocks(v){let a=v||[];if(typeof a==='string'){try{a=JSON.parse(a)}catch{fail('Khối sản phẩm JSON không hợp lệ')}}if(!Array.isArray(a)||a.length>20)fail('Tối đa 20 khối sản phẩm');return a.map(b=>{if(!['link','mid','video','tools','end'].includes(b.pos)||!['single','grid','row','carousel','link'].includes(b.style)||!Array.isArray(b.ids)||b.ids.length>30)fail('Cấu hình khối sản phẩm không hợp lệ');return {pos:b.pos,style:b.style,ids:b.ids.map(id),title:text(b.title,100)}})}
 const CRUD={
@@ -167,6 +169,20 @@ async function download(r,e,s,code,pid){
 }
 async function admin(r,e,p){
  await auth(r,e,'admin');const m=r.method;
+ if(p==='/api/admin/health'&&m==='GET')return J({services:HEALTH_IDS,history:await healthHistory(e)});
+ if(p==='/api/admin/health'&&m==='POST'){
+  const b=await body(r,2000),ids=b.service==='all'?HEALTH_IDS:[b.service];
+  if(!ids.every(x=>HEALTH_IDS.includes(x)))fail('Dịch vụ không hợp lệ');
+  const internal=(path,headers={})=>new Request(new URL(path,r.url),{headers});
+  return J(await runHealth(r,e,ids,{
+   home:()=>seo(internal('/'),e,'/'),
+   catalog:async()=>{const rr=await route(internal('/api/public/catalog'),e);if(!rr.ok)throw Error('Catalog');const c=await rr.json();if(!Array.isArray(c.products)||!Array.isArray(c.content)||!Array.isArray(c.affiliate))throw Error('Catalog');return c},
+   googleStart:()=>googleLogin(internal('/api/auth/google/start'),e,'/api/auth/google/start'),
+   googleReject:()=>googleLogin(internal('/api/auth/google/callback'),e,'/api/auth/google/callback'),googleCallback,
+   affCategories:()=>route(internal('/api/aff/categories',{Authorization:'Bearer '+e.AFF_TOKEN}),e)
+  }));
+ }
+
  const match=p.match(/^\/api\/admin\/(content|products|categories)(?:\/([\w-]+))?$/);if(match)return crud(r,e,match[1],match[2]);
  if(p==='/api/admin/dashboard'&&m==='GET'){
  const [content,products,members,orders,aff,visits]=await Promise.all([one(e,"SELECT COUNT(*) n FROM content WHERE status!='archived'"),one(e,"SELECT COUNT(*) n FROM products WHERE status!='archived'"),one(e,"SELECT COUNT(*) n FROM members WHERE status='active'"),one(e,"SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN status='PAID' THEN amount ELSE 0 END),0) revenue, SUM(CASE WHEN status='PAID' THEN 1 ELSE 0 END) paid FROM orders"),affList(e),all(e,'SELECT * FROM visits ORDER BY day DESC LIMIT 30')]);
@@ -181,7 +197,7 @@ async function admin(r,e,p){
  if(p==='/api/admin/aff'&&m==='GET')return J(await affList(e));
  if(p==='/api/admin/media-health'&&m==='POST'){if(!e.MEDIA)fail('Chưa kết nối R2',503);const k='health/'+crypto.randomUUID();try{await e.MEDIA.put(k,'moc-health');const o=await e.MEDIA.get(k);if(!o||await o.text()!=='moc-health')fail('R2 đọc thất bại',503);}finally{await e.MEDIA.delete(k)}return J({ok:true})}
  if(p==='/api/admin/media'){if(m==='POST')return upload(r,e);if(m==='GET')return J(await all(e,'SELECT * FROM media_files ORDER BY created DESC'))}
- if(p==='/api/admin/audit'&&m==='GET')return J(await all(e,'SELECT * FROM audit ORDER BY id DESC LIMIT 200'));
+ if(p==='/api/admin/audit'&&m==='GET')return J(await all(e,"SELECT * FROM audit WHERE action!='health_check' ORDER BY id DESC LIMIT 200"));
  if(p==='/api/admin/backup'&&m==='GET'){if(!e.BACKUP)fail('Chưa gắn BACKUP R2',503);return J((await e.BACKUP.list({prefix:'snapshots/',limit:100})).objects.filter(x=>x.key.endsWith('/manifest.json')).map(x=>({key:x.key,uploaded:x.uploaded})))}
  if(p==='/api/admin/backup'&&m==='POST')return J(await backup(e));
  fail('Không tìm thấy',404);
@@ -194,7 +210,7 @@ async function backup(e){
  for(const t of TABLES){const n=(await one(e,'SELECT COUNT(*) n FROM '+t)).n;if(n>10000)fail('Dữ liệu lớn: dùng sao lưu CLI',409);rows[t]=await all(e,'SELECT * FROM '+t)}
  await e.BACKUP.put(prefix+'database.json',JSON.stringify(rows));
  let cursor,files=[],count=0;
- do{const r=await e.MEDIA.list({cursor,limit:50});for(const o of r.objects){if(++count>100)fail('R2 lớn: dùng sao lưu CLI',409);const obj=await e.MEDIA.get(o.key);if(!obj)throw Error('R2 changed');await e.BACKUP.put(prefix+'media/'+o.key,obj.body,{httpMetadata:obj.httpMetadata,customMetadata:obj.customMetadata});files.push({key:o.key,size:o.size})}cursor=r.truncated?r.cursor:undefined}while(cursor);
+ do{const r=await e.MEDIA.list({cursor,limit:50});for(const o of r.objects){if(o.key.startsWith('health/'))continue;if(++count>100)fail('R2 lớn: dùng sao lưu CLI',409);const obj=await e.MEDIA.get(o.key);if(!obj)throw Error('R2 changed');await e.BACKUP.put(prefix+'media/'+o.key,obj.body,{httpMetadata:obj.httpMetadata,customMetadata:obj.customMetadata});files.push({key:o.key,size:o.size})}cursor=r.truncated?r.cursor:undefined}while(cursor);
  await e.BACKUP.put(prefix+'manifest.json',JSON.stringify({version:1,created:new Date().toISOString(),tables:TABLES,files}));return {ok:true,prefix,files:files.length};
 }
 async function seo(r,e,p){
@@ -223,8 +239,8 @@ async function route(r,e,ctx){
  if(p==='/api/aff/categories'&&m==='GET'){if(!token(r,e.AFF_TOKEN))fail('Unauthorized',401);return J(categories)}
  if(p==='/api/aff/products'&&m==='POST'){
  if(!token(r,e.AFF_TOKEN))fail('Unauthorized',401);const b=await body(r),k=id(b.id);
- if(b.hidden||b.status==='hidden'){await run(e,'DELETE FROM affiliate_products WHERE id=?',k);return J({ok:true})}
- const x=affRow(b);if(!x)fail('Sản phẩm hoặc danh mục Mộc không hợp lệ');await run(e,'INSERT INTO affiliate_products(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP',k,JSON.stringify(x));return J({ok:true})}
+ if(b.hidden||b.status==='hidden'){await run(e,'DELETE FROM affiliate_products WHERE id=?',k);await healthEvent(e,'aff');return J({ok:true})}
+ const x=affRow(b);if(!x)fail('Sản phẩm hoặc danh mục Mộc không hợp lệ');await run(e,'INSERT INTO affiliate_products(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=CURRENT_TIMESTAMP',k,JSON.stringify(x));await healthEvent(e,'aff');return J({ok:true})}
  if(p==='/api/public/moc'&&m==='GET')return J(await affList(e));
  if(p==='/api/public/catalog'&&m==='GET'){const s=await settings(e),legacy=await one(e,"SELECT data FROM settings WHERE id='public'");let visual={};try{visual=JSON.parse(legacy?.data||'{}').visual||{}}catch{}return J({content:await published(e),products:await publicProducts(e),affiliate:await affList(e),settings:{...s,visual:{...visual,...s.visual}},categories:await all(e,'SELECT * FROM categories'),paymentReady:paymentConfigured(e)})}
  if(p==='/api/settings'&&m==='GET'){const a=await one(e,"SELECT data FROM settings WHERE id='public'");return J(a?JSON.parse(a.data):{})}
