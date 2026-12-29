@@ -278,6 +278,7 @@ async function seo(r,e,p){
   if(p==='/'||p==='/shop')initial+='<section><h2>Mộc Shop</h2>'+(p==='/'?pr.slice(0,4):pr).map(x=>linkCard(x,'san-pham')).join('')+(p==='/'?'<a href="/shop">Xem tất cả sản phẩm</a>':'')+'</section>';
   if(p==='/'||p==='/select'){const aff=await affList(e);initial+='<section><h2>Mộc Select</h2>'+(p==='/'?aff.slice(0,4):aff).map(x=>linkCard(x,'moc-select')).join('')+(p==='/'?'<a href="/select">Xem tất cả Mộc Select</a>':'')+'</section>'}
  }
+ if(p==='/'){initial='<section class="hero"><div class="hero-copy"><small>THUẬN TỰ NHIÊN · DƯỠNG THÂN TÂM</small><h1>Dưỡng thân.<br>An tâm.<br>Sống thuận tự nhiên.</h1><p>Khám phá nghệ thuật chăm sóc thân tâm từ tri thức dưỡng sinh phương Đông.</p><a href="/#studio">Vào phòng dưỡng sinh →</a></div><img src="/assets/hero.webp" alt="Không gian dưỡng sinh"></section><div class="section" role="status">Đang tải không gian Mộc Dưỡng…</div><noscript>'+initial+'</noscript>';}
  if(initial)html=html.replace('<main id="app"></main>',()=>'<main id="app">'+initial+'</main>');
  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});
 }
