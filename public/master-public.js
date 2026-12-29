@@ -16,8 +16,58 @@
  const rows=await api('orders');if(!$('orders-list'))return;
  $('orders-list').innerHTML=rows.map(o=>`<article><h3>Đơn #${o.code} · ${cash(o.amount)}</h3><p>${({PAID:'Đã thanh toán',PENDING:'Chờ thanh toán',PROCESSING:'Đang xử lý',CHECK_REQUIRED:'Cần đối soát',CREATING:'Đang tạo',CANCELLED:'Đã hủy',EXPIRED:'Hết hạn'})[o.status]||esc(o.status)}</p>${o.items.map(i=>`<p>${esc(i.name)} × ${i.quantity} ${i.download?`<a class="buy-link" href="/api/orders/${o.code}/download/${encodeURIComponent(i.id)}">Tải sản phẩm</a>`:''}</p>`).join('')}${o.status!=='PAID'?`<button data-order-refresh="${o.code}">Kiểm tra thanh toán</button> ${o.checkoutUrl&&link(o.checkoutUrl)&&['PENDING','PROCESSING'].includes(o.status)?`<a class="buy-link" href="${esc(link(o.checkoutUrl))}">Mở mã QR payOS</a>`:''}`:''}</article>`).join('')||'<p>Chưa có đơn hàng.</p>';msg('')
  }catch(e){msg(e.message)}}
- function checkout(){if(role!=='member'){app.innerHTML=loginForm();return}const rows=currentCart(),physical=rows.some(x=>x.product.kind==='physical');
- app.innerHTML='<h1>Thanh toán</h1>'+rows.map(x=>`<article>${esc(x.product.name)} × ${x.quantity} · ${cash(x.product.price*x.quantity)}</article>`).join('')+`<h2>Tổng tiền: ${cash(rows.reduce((s,x)=>s+x.product.price*x.quantity,0))}</h2><form id="checkout-form">${physical?'<label>Người nhận<input required name="name"></label><label>Số điện thoại<input required name="phone" type="tel"></label><label>Địa chỉ<textarea required name="address"></textarea></label><p>Giá thanh toán là tổng giá sản phẩm. Mộc sẽ liên hệ xác nhận giao hàng.</p>':''}<button ${rows.length&&catalogLive.paymentReady?'':'disabled'}>Tạo mã QR thanh toán</button></form><p id="moc-msg" role="status">${catalogLive.paymentReady?'':'Thanh toán chưa được mở.'}</p><a href="#orders">Đơn hàng của tôi</a>`;
+ function checkout(){
+  if(role!=='member'){app.innerHTML=loginForm();return}
+  const rows=currentCart(),physical=rows.some(x=>x.product.kind==='physical');
+  const digital=rows.some(x=>x.product.kind==='digital');
+  const total=rows.reduce((sum,{product,quantity})=>sum+product.price*quantity,0);
+  const ready=rows.length>0&&catalogLive.paymentReady;
+  app.innerHTML=`<section class="moc-checkout" aria-labelledby="checkout-title">
+   <div class="mc-heading">
+    <div><div class="mc-brand">MỘC DƯỠNG <span>·</span> MỘC SHOP</div>
+     <h1 id="checkout-title">Thanh toán đơn hàng</h1>
+     <p>Hoàn tất thông tin để nhận sản phẩm từ Mộc Dưỡng.</p>
+    </div>
+    <ol class="mc-steps" aria-label="Tiến trình mua hàng"><li class="mc-done"><a href="#cart"><span>✓</span> Giỏ hàng</a></li><li class="mc-current" aria-current="step"><span>2</span> Thanh toán</li><li><span>3</span> Hoàn tất</li></ol>
+   </div>
+   ${!rows.length?`<div class="mc-card mc-empty"><h2>${catalogLive.error?'Chưa tải được giỏ hàng':'Giỏ hàng đang trống'}</h2><p>${catalogLive.error?'Vui lòng tải lại trang để kiểm tra kết nối.':'Hãy chọn sản phẩm bạn yêu thích tại Mộc Shop.'}</p><a class="mc-primary" href="#shop">Khám phá Mộc Shop →</a><a class="mc-back" href="#orders">Đơn hàng của tôi</a></div>`:`
+   <form id="checkout-form" class="mc-layout">
+    <section class="mc-card mc-recipient" aria-labelledby="mc-recipient-title">
+     <h2 class="mc-ribbon" id="mc-recipient-title">${physical?'Thông tin người nhận':'Thông tin tài khoản'}</h2>
+     ${physical?`
+      <div class="mc-fields">
+       <label for="mc-name">Họ và tên <span class="mc-required">*</span></label>
+       <input id="mc-name" name="name" required maxlength="100" autocomplete="name" value="${esc(sessionName||'')}" placeholder="Nhập họ và tên người nhận">
+       <label for="mc-phone">Số điện thoại <span class="mc-required">*</span></label>
+       <input id="mc-phone" name="phone" required maxlength="30" type="tel" autocomplete="tel" placeholder="Nhập số điện thoại nhận hàng">
+       <label for="mc-address">Địa chỉ nhận hàng <span class="mc-required">*</span></label>
+       <textarea id="mc-address" name="address" required maxlength="500" autocomplete="street-address" rows="3" placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố"></textarea>
+      </div>
+      <div class="mc-notice"><span aria-hidden="true">ⓘ</span><p>Giá thanh toán là tổng giá sản phẩm. Mộc Dưỡng sẽ liên hệ xác nhận giao hàng.</p></div>`:`
+      <div class="mc-member"><span class="mc-avatar" aria-hidden="true">${esc(Array.from((sessionName||'Mộc').trim()||'Mộc')[0].toLocaleUpperCase('vi'))}</span><div><small>Thành viên Mộc Dưỡng</small><strong>${esc(sessionName||'Tài khoản của bạn')}</strong><a href="#account">Xem tài khoản →</a></div></div>
+      <div class="mc-notice"><span aria-hidden="true">ⓘ</span><p>Đây là sản phẩm số, không cần địa chỉ giao hàng. Sau khi thanh toán được xác nhận, bạn có thể tải sản phẩm trong mục Đơn hàng của tôi.</p></div>`}
+      ${physical&&digital?'<div class="mc-notice"><span aria-hidden="true">↓</span><p>Sản phẩm số trong đơn sẽ có thể tải tại Đơn hàng của tôi sau khi thanh toán được xác nhận.</p></div>':''}
+      <a class="mc-back" href="#cart">← Quay lại giỏ hàng</a>
+    </section>
+    <div class="mc-side">
+     <section class="mc-card mc-summary" aria-labelledby="mc-summary-title">
+      <h2 class="mc-ribbon" id="mc-summary-title">Đơn hàng của bạn</h2>
+      <ul class="mc-products">${rows.map(({product:p,quantity:q})=>`<li class="mc-product"><img src="${esc(link(p.image)||'/assets/shop.webp')}" alt="" width="92" height="92" class="mc-product-image"><div class="mc-product-info"><a href="#product-${encodeURIComponent(p.id)}">${esc(p.name)}</a><span class="mc-kind">${p.kind==='digital'?'Sản phẩm số':'Sản phẩm vật lý'}</span><small>SL: ${q} × ${cash(p.price)}</small></div><strong>${cash(p.price*q)}</strong></li>`).join('')}</ul>
+      <div class="mc-subtotal"><span>Tạm tính</span><span>${cash(total)}</span></div>
+      <div class="mc-total"><h3>Tổng thanh toán</h3><strong>${cash(total)}</strong></div>
+     </section>
+     <section class="mc-card mc-payment" aria-labelledby="mc-payment-title">
+      <h2 id="mc-payment-title">Phương thức thanh toán</h2>
+      <div class="mc-method"><span class="mc-radio" aria-hidden="true"></span><strong class="mc-payos">PayOS</strong><div><b>Thanh toán bằng mã QR</b><small>Quét mã bằng ứng dụng ngân hàng.</small></div></div>
+      <button type="submit" class="mc-primary" ${ready?'':'disabled'}>Tạo mã QR thanh toán với PayOS <span aria-hidden="true">→</span></button>
+      <p id="moc-msg" class="mc-status" role="status" aria-live="polite">${catalogLive.paymentReady?'':'Thanh toán chưa được mở. Vui lòng thử lại sau.'}</p>
+      <div class="mc-benefits"><div><span aria-hidden="true">✓</span>Thanh toán qua PayOS</div><div><span aria-hidden="true">↻</span>Theo dõi đơn hàng</div><div><span aria-hidden="true">${physical?'◇':'↓'}</span>${physical?'Xác nhận giao hàng':'Tải sau xác nhận'}</div></div>
+     </section>
+     <a class="mc-orders" href="#orders">Đơn hàng của tôi →</a>
+    </div>
+   </form>`}
+  </section>`;
+  app.querySelectorAll('.mc-product-image').forEach(img=>img.addEventListener('error',()=>{img.src='/assets/shop.webp'},{once:true}));
  }
  const prior=render;render=function(){
  const h=location.hash.slice(1)||'home';if(h==='admin'){location.replace('/admin.html');return}
@@ -34,10 +84,14 @@
  function drawAff(){const el=$('aff-list');if(!el)return;const q=$('aff-search').value.toLocaleLowerCase('vi'),c=$('aff-filter').value;el.innerHTML=catalogLive.affiliate.filter(x=>(!c||x.category===c)&&x.title.toLocaleLowerCase('vi').includes(q)).map(x=>`<article class="product"><img loading="lazy" src="${esc(link(x.image)||'/assets/shop.webp')}" alt="${esc(x.title)}"><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p><a href="${esc(link(x.url))}" target="_blank" rel="noopener noreferrer sponsored">Xem nơi mua</a></article>`).join('')||'<p>Chưa có sản phẩm phù hợp.</p>'}
  document.addEventListener('input',e=>{if(['aff-search','aff-filter'].includes(e.target.id))drawAff()});document.addEventListener('change',e=>{if(e.target.id==='aff-filter')drawAff()});
  document.addEventListener('submit',async e=>{
- if(!['member-form','checkout-form'].includes(e.target.id))return;e.preventDefault();if(busy)return;busy=true;let btn=e.submitter;if(btn)btn.disabled=true;
+ if(!['member-form','checkout-form'].includes(e.target.id))return;e.preventDefault();if(busy)return;
+ const isCheckout=e.target.id==='checkout-form';
+ if(isCheckout&&(role!=='member'||!catalogLive.paymentReady||!currentCart().length))return;
+ busy=true;let btn=e.submitter;const original=btn?.innerHTML;
+ if(btn){btn.disabled=true;if(isCheckout){btn.textContent='Đang tạo mã QR…';btn.setAttribute('aria-busy','true')}}
  try{const b=Object.fromEntries(new FormData(e.target));if(e.target.id==='member-form'){await api('member/'+(btn?.value==='register'?'register':'login'),'POST',b);const s=await api('session');role=s.role;sessionName=s.name;render()}
  else{const rows=currentCart();const payload=rows.map(x=>({id:x.product.id,quantity:x.quantity}));const fingerprint=JSON.stringify({payload,shipping:b});let saved=load('moc-payment-request',{});if(saved.fingerprint!==fingerprint)saved={fingerprint,id:crypto.randomUUID()};save('moc-payment-request',saved);msg('Đang tạo đơn...');const o=await api('orders','POST',{requestId:saved.id,items:payload,shipping:b});if(o.checkoutUrl&&['PENDING','PROCESSING'].includes(o.status)){cart=[];MOC_CART.persist(cart);localStorage.removeItem('moc-payment-request');location.assign(o.checkoutUrl)}else{msg('Đơn #'+o.code+' đã ghi nhận. Mở đơn hàng để đối soát.');location.hash='orders'}}
- }catch(x){msg(x.message)}finally{busy=false;if(btn)btn.disabled=false}
+ }catch(x){msg(x.message)}finally{busy=false;if(btn){btn.disabled=false;if(isCheckout){btn.innerHTML=original;btn.removeAttribute('aria-busy')}}}
  });
  document.addEventListener('click',async e=>{if(e.target.id==='member-logout'){await api('logout','POST',{});role=null;sessionName='';render()}const code=e.target.dataset.orderRefresh;if(code){e.target.disabled=true;try{await api('orders/'+code,'POST',{});await orders()}catch(x){msg(x.message);e.target.disabled=false}}});
  document.querySelector('footer').insertAdjacentHTML('beforeend',' · <a href="#account">Tài khoản</a> · <a href="#orders">Đơn hàng</a> · <a href="#apps">Ứng dụng</a> · <a href="/admin.html">Admin</a>');
