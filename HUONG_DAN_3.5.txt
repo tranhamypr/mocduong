@@ -1,0 +1,44 @@
+MỘC DƯỠNG ADMIN 3.5 — WEBSITE HEALTH PREMIUM
+Nguồn: mocduong-main(4).zip (bản đã có Wellness Login 3.4)
+
+CẬP NHẬT
+1. Giữ bản main hiện tại để rollback nếu cần; nên tạo nhánh thử nghiệm.
+2. Giải nén ZIP. Upload đúng cấu trúc public/ và src/ vào GitHub mocduong.
+   Ghi đè: public/admin.html, public/admin.js, src/worker.js.
+   Thêm: public/health35.js, public/health35.css, src/health.js.
+   Thư mục tests/ gồm kiểm thử; có thể upload cùng, không phải file production.
+3. Không cần chạy SQL hoặc chỉnh wrangler.toml, D1, R2, OAuth, payOS, AFF token.
+4. Sau khi deploy thành công, mở /admin, đăng nhập và Ctrl+F5.
+   Chọn Website Health → Kiểm tra toàn bộ. Bấm từng thẻ để lọc, mở lịch sử.
+   Màn hình ban đầu chưa có kết quả sẽ báo Chưa xác minh, không hiển thị dữ liệu giả.
+   /api/health vẫn giữ hợp đồng boolean cũ; chi tiết chỉ tại /api/admin/health với phiên Admin.
+5. Nếu có lỗi, đọc hướng xử lý bên dưới từng dịch vụ. Không tự động tạo đơn, đổi mật khẩu,
+   sửa Secrets, đổi cấu hình hoặc phục hồi database.
+6. Kiểm tra trên hosting thật: đăng nhập Google, mua hàng theo quy trình hiện có,
+   thử đồng bộ 1 sản phẩm thật từ AFF MASTER; sau đó chạy lại Health.
+
+PHẠM VI
+- 12 kiểm tra, trạng thái + thời gian + chi tiết + hướng xử lý. Nút kiểm tra riêng/tất cả.
+- 20 lần chạy gần nhất lưu bảng audit, sự kiện tích hợp lưu settings; không cần cột/bảng mới.
+- D1: SELECT 1 và PRAGMA cho 12 bảng; R2: tệp ngẫu nhiên trong health/, đọc và xóa.
+  Tệp health/ loại khỏi sao lưu để tránh thu nhầm tệp tạm.
+- Website: kiểm tra dựng HTML/đọc bootstrap ngay trong Worker; không phải uptime từ bên ngoài.
+- Admin: phiên hiện tại + tài nguyên Admin; không thử mật khẩu.
+- Google: metadata discovery, OAuth start, callback từ chối thiếu state/code và dấu vết lần login thành công.
+  Không thể xác minh cấu hình redirect từ Google Console hoặc Secret chỉ từ metadata.
+- payOS: GET một đơn có payment_link_id, kiểm tra chữ ký và mã/số tiền khớp.
+  Nếu chưa có đơn thì Chưa xác minh. Webhook dựa vào sự kiện xử lý đơn thật.
+- AFF: token/API nhận danh mục, catalog, sự kiện push nhận được; không gọi AFF MASTER upstream vì không có endpoint trong Mộc.
+- Google/webhook/AFF: chỉ ghi thời điểm, không ghi token, định danh người dùng hay mã đơn.
+  Khi chưa có sự kiện sau deploy hoặc quá 7 ngày, sẽ chưa xác minh/cảnh báo.
+- Backup: quét tối đa 2.000 objects, kiểm tra manifest và database.json, cảnh báo quá 48h
+  hoặc danh sách chưa quét hết. Không kiểm tra toàn bộ media hay diễn tập khôi phục.
+- Shop, Studio, Bản đồ: API/catalog, asset tương ứng, dữ liệu công khai. Chưa chạy từng app.
+- Chỉ kiểm tra theo yêu cầu Admin; không thêm lịch kiểm tra tự động. Nếu D1 hỏng hoàn toàn,
+  Admin có thể không đăng nhập/đọc lịch sử được; kiểm tra riêng Cloudflare khi đó.
+
+KIỂM THỬ
+npm test: 9/9 PASS, gồm test cũ và backend Health (SQLite/R2/Google/payOS giả lập),
+UI template (trạng thái, lịch sử, escape HTML). Kiểm tra cú pháp thành công.
+tests/health-browser.py: có kịch bản Chromium với API mock, chưa chạy được vì
+môi trường hiện tại thiếu binary Chromium. Chưa kiểm tra provider thực hoặc Cloudflare production.
