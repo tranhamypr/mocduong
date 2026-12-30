@@ -22,7 +22,7 @@ export async function runSeoAudit(e,d){
  const viewport=meta('viewport'),robotsMeta=meta('robots').toLowerCase();
  const locs=[...sitemap.body.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/gi)].map(m=>decode(m[1]));
  const unique=new Set(locs);
- const paths=['/','/shop','/select','/studio','/library','/bai-viet','/kitchen','/face',...catalog.content.map(x=>'/bai/'+encodeURIComponent(x.id)),...catalog.products.map(x=>'/san-pham/'+encodeURIComponent(x.id)),...catalog.affiliate.map(x=>'/moc-select/'+encodeURIComponent(x.id))];
+ const paths=['/','/shop','/select','/studio','/library','/bai-viet','/video','/kitchen','/face',...catalog.content.map(x=>'/bai/'+encodeURIComponent(x.id)),...catalog.products.map(x=>'/san-pham/'+encodeURIComponent(x.id)),...catalog.affiliate.map(x=>'/moc-select/'+encodeURIComponent(x.id))];
  const expected=new Set(paths.map(p=>origin+p));
  const missing=[...expected].filter(p=>!unique.has(p));
  const unexpected=[...unique].filter(p=>!expected.has(p));

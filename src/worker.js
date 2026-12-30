@@ -262,7 +262,7 @@ async function seo(r,e,p){
  let record=null;if(detail&&e.DB){record=detail[1]==='bai'?(await published(e)).find(x=>x.id===detail[2]):(detail[1]==='san-pham'?await publicProducts(e):await affList(e)).find(x=>x.id===detail[2]);if(!record)return new Response('Không tìm thấy',{status:404})}
  const title=record?.title||record?.name||({ '/video':'Mộc Video','/shop':'Mộc Shop','/select':'Mộc Select','/studio':'Mộc Studio','/library':'Thư viện Mộc Dưỡng','/bai-viet':'Bài viết Mộc Dưỡng','/kitchen':'Mộc Bếp','/face':'Dưỡng nhan'})[p]||s.title||'Mộc Dưỡng · Hiểu cơ thể – Yêu bản thân';
  const desc=record?.description||s.description||'Khám phá dưỡng sinh, chăm sóc bản thân và sống thuận tự nhiên cùng Mộc.';
- const canonical=origin+p,verification=p==='/'&&/^[A-Za-z0-9_-]{1,200}$/.test(s.searchConsole||'')?'<meta name="google-site-verification" content="'+esc(s.searchConsole)+'">':'',metadata=verification+(p==='/payment-return'?'<meta name="robots" content="noindex,nofollow">':'')+'<meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(new URL(record?.image||s.ogImage||'/assets/hero.webp',origin).href)+'">';
+ const canonical=origin+p,verification=p==='/'&&/^[A-Za-z0-9_-]{1,200}$/.test(s.searchConsole||'')?'<meta name="google-site-verification" content="'+esc(s.searchConsole)+'">':'',metadata=verification+(p==='/payment-return'?'<meta name="robots" content="noindex,nofollow">':'')+'<meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(new URL(record?.image||s.ogImage||'/assets/hero44.webp',origin).href)+'">';
  const ld=record?{'@context':'https://schema.org','@type':detail[1]==='bai'?'Article':detail[1]==='san-pham'?'Product':'WebPage',name:title,description:desc,url:canonical,...(detail[1]==='san-pham'?{offers:{'@type':'Offer',price:record.price,priceCurrency:'VND'}}:detail[1]==='bai'?{headline:title}:{})}:{'@context':'https://schema.org','@type':'WebSite',name:'Mộc Dưỡng',url:origin};
  const a=await e.ASSETS.fetch(new Request(origin+'/index.html'));if(!a.ok)return new Response('Chưa tải được website',{status:503});let html=await a.text();
  html=html.replace(/<title>[^<]*<\/title>/,()=>'<title>'+esc(title)+'</title>'+metadata+'<script type="application/ld+json">'+JSON.stringify(ld).replace(/</g,'\\u003c')+'</script>');
@@ -278,8 +278,15 @@ async function seo(r,e,p){
   if(p==='/'||p==='/shop')initial+='<section><h2>Mộc Shop</h2>'+(p==='/'?pr.slice(0,4):pr).map(x=>linkCard(x,'san-pham')).join('')+(p==='/'?'<a href="/shop">Xem tất cả sản phẩm</a>':'')+'</section>';
   if(p==='/'||p==='/select'){const aff=await affList(e);initial+='<section><h2>Mộc Select</h2>'+(p==='/'?aff.slice(0,4):aff).map(x=>linkCard(x,'moc-select')).join('')+(p==='/'?'<a href="/select">Xem tất cả Mộc Select</a>':'')+'</section>'}
  }
- if(p==='/'){initial='<section class="hero"><div class="hero-copy"><small>THUẬN TỰ NHIÊN · DƯỠNG THÂN TÂM</small><h1>Dưỡng thân.<br>An tâm.<br>Sống thuận tự nhiên.</h1><p>Khám phá nghệ thuật chăm sóc thân tâm từ tri thức dưỡng sinh phương Đông.</p><a href="/#studio">Vào phòng dưỡng sinh →</a></div><img src="/assets/hero.webp" alt="Không gian dưỡng sinh"></section><div class="section" role="status">Đang tải không gian Mộc Dưỡng…</div><noscript>'+initial+'</noscript>';}
- if(initial)html=html.replace('<main id="app"></main>',()=>'<main id="app">'+initial+'</main>');
+ // The visible boot shell is identical to the final home hero, and route43.js
+ // hides it on hash/deep routes before the first paint. Keep SEO text in noscript
+ // so it cannot flash a different layout during hydration.
+ if(p==='/'&&e.DB){
+  let legacy={};try{legacy=JSON.parse((await one(e,"SELECT data FROM settings WHERE id='public'"))?.data||'{}').visual||{}}catch{}
+  const banner=({...legacy,...s.visual}).banner;
+  if(typeof banner==='string'&&banner)html=html.replace('src="/assets/hero44.webp" alt="Không gian dưỡng sinh"',()=> 'src="'+esc(banner)+'" alt="Không gian dưỡng sinh"');
+ }
+ if(initial)html=html.replace('<!--MOC_SEO_CONTENT-->',()=>initial);
  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});
 }
 async function route(r,e,ctx){
