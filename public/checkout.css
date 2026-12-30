@@ -3,7 +3,7 @@ body[data-page="checkout"]{background:radial-gradient(ellipse at 0% 10%,#e6e7d4 
 body[data-page="checkout"] #app{max-width:1370px;padding:38px clamp(18px,4.2vw,60px) 68px}
 .moc-checkout{--mc-forest:#213e24;--mc-text:#27372b;--mc-muted:#706f60;--mc-line:#e0d2bb;--mc-sage:#eff0dc;color:var(--mc-text);font-size:15px;line-height:1.55}
 .moc-checkout *{box-sizing:border-box}
-.moc-checkout h1,.moc-checkout h2,.moc-checkout h3{font-family:"Noto Serif",Georgia,serif;color:var(--mc-forest);letter-spacing:-.025em}
+.moc-checkout h1,.moc-checkout h2,.moc-checkout h3{font-family:"Moc Serif",Georgia,serif;color:var(--mc-forest);letter-spacing:-.025em}
 .mc-heading{display:flex;justify-content:space-between;align-items:center;gap:24px;margin:0 0 30px}
 .mc-brand{font-size:11px;letter-spacing:.16em;font-weight:700;color:#85714e}
 .mc-brand span{margin:0 4px}

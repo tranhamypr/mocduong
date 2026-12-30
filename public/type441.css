@@ -1,0 +1,28 @@
+@font-face{font-family:'Moc Serif';src:url('/fonts/moc-serif-regular.woff2') format('woff2');font-style:normal;font-weight:400;font-display:block;}
+@font-face{font-family:'Moc Serif';src:url('/fonts/moc-serif-bold.woff2') format('woff2');font-style:normal;font-weight:700;font-display:block;}
+@font-face{font-family:'Moc Serif';src:url('/fonts/moc-serif-italic.woff2') format('woff2');font-style:italic;font-weight:400;font-display:block;}
+@font-face{font-family:'Moc Serif';src:url('/fonts/moc-serif-bolditalic.woff2') format('woff2');font-style:italic;font-weight:700;font-display:block;}
+@font-face{font-family:'Moc Sans';src:url('/fonts/moc-sans-regular.woff2') format('woff2');font-style:normal;font-weight:400;font-display:block;}
+@font-face{font-family:'Moc Sans';src:url('/fonts/moc-sans-bold.woff2') format('woff2');font-style:normal;font-weight:700;font-display:block;}
+@font-face{font-family:'Moc Sans';src:url('/fonts/moc-sans-italic.woff2') format('woff2');font-style:italic;font-weight:400;font-display:block;}
+@font-face{font-family:'Moc Sans';src:url('/fonts/moc-sans-bolditalic.woff2') format('woff2');font-style:italic;font-weight:700;font-display:block;}
+/* No negative letter spacing on accented Vietnamese letters; the font includes precomposed and combining forms. */
+:root{--serif:'Moc Serif',Georgia,'Times New Roman',serif;--sans:'Moc Sans',Arial,system-ui,sans-serif}
+h1,h2,h3,h4,.moc-brand,#app .cards b,#app .moc-article-card h3,#app .moc-list-head h2,#app .moc-checkout h1,#app .moc-checkout h2,#app .moc-checkout h3,#app .ma-shell h1,#app .ma-shell h2{letter-spacing:normal;font-kerning:normal}
+.hero14 h1{font-size:clamp(31px,3.25vw,46px);line-height:1.2;letter-spacing:normal}
+#app .sec>h2,#app .section-head h2,#app .moc-list-head h2{font-size:clamp(27px,2.85vw,36px);line-height:1.28}
+#app #moc-season .cards>a{background:var(--ivory)}
+#app #moc-season .cards img{object-position:center}
+@media(max-width:600px){.hero14 h1{font-size:clamp(28px,7.3vw,35px)} .moc-header .moc-brand{font-size:clamp(16px,4.8vw,21px)}}
+/* Dedicated editorial introduction, preserving the original topic filters. */
+#app .moc-blood-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:280px;background:var(--deep);border-radius:4px;overflow:hidden;margin-bottom:30px}
+.moc-blood-copy{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:16px;padding:clamp(25px,4.5vw,60px)}
+.moc-blood-copy::before{content:"";width:46px;height:1px;background:#d6bb8d}
+#app .moc-blood-copy h1{color:#fbf6e8;margin:0;font-size:clamp(33px,4vw,50px);line-height:1.2}
+.moc-blood-copy p{color:#e1dfcd;margin:0;max-width:310px;line-height:1.7}
+#app .moc-blood-hero img{display:block;width:100%;height:100%;min-height:280px;max-height:350px;object-fit:cover;object-position:center 53%;border-radius:0}
+@media(max-width:600px){
+ #app .moc-blood-hero{grid-template-columns:minmax(0,1fr);min-height:0}
+ #app .moc-blood-hero img{order:-1;min-height:0;max-height:220px;aspect-ratio:16/10}
+ .moc-blood-copy{padding:25px 20px 30px}
+}

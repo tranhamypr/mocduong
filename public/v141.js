@@ -3,9 +3,9 @@ const SP=real;
 const vnd=n=>Number(n).toLocaleString('vi-VN')+'₫';
 const price=x=>x.price?(x.sale?`<b>${vnd(x.sale)}</b> <s>${vnd(x.price)}</s>`:`<b>${vnd(x.price)}</b>`):'<em>Giá đang cập nhật</em>';
 const actions=n=>`<div class="act"><button data-n="buy" data-v="${esc(n)}">Mua ngay</button><button class="ghost" data-n="add" data-v="${esc(n)}">Thêm vào giỏ</button></div>`;
-const card=x=>`<article class="product"><a href="/san-pham/${encodeURIComponent(x.id)}"><img loading="lazy" src="${esc(x.image||'assets/shop.webp')}" alt="${esc(x.name)}"><h3>${esc(x.name)}</h3></a><p>${price(x)}</p><a class="shop-detail-link" href="/san-pham/${encodeURIComponent(x.id)}">Xem chi tiết →</a>${actions(x.id)}</article>`;
+const card=x=>`<article class="product"><a href="/san-pham/${encodeURIComponent(x.id)}"><img loading="lazy" src="${esc(x.image||'assets/shop44.webp')}" alt="${esc(x.name)}"><h3>${esc(x.name)}</h3></a><p class="moc-product-price">${price(x)}</p><a class="shop-detail-link" href="/san-pham/${encodeURIComponent(x.id)}">Xem chi tiết →</a>${actions(x.id)}</article>`;
 const grid=a=>`<div class="shopgrid">${a.map(card).join('')||'<p>Chưa có sản phẩm.</p>'}</div>`;
-const head=`<div class="shophead"><img src="assets/shop.webp" alt=""><div><h2>Mộc Shop</h2><p>Sản phẩm do Mộc trực tiếp bán</p><a href="#cart">Giỏ hàng (<span class="n">${0}</span>)</a></div></div>${real.length?'':'<p><small>Chưa có sản phẩm được xuất bản.</small></p>'}`;
+const head=`<div class="shophead"><img src="assets/shop44.webp" alt=""><div><h2>Mộc Shop</h2><p>Sản phẩm do Mộc trực tiếp bán</p><a href="#cart">Giỏ hàng (<span class="n">${0}</span>)</a></div></div>${real.length?'':'<p><small>Chưa có sản phẩm được xuất bản.</small></p>'}`;
 let cat='Tất cả',side='front',sel='Vai gáy';
 const shop=full=>head+(full?`<p>${['Tất cả',...new Set(SP.map(x=>x.category).filter(Boolean))].map(c=>`<button class="chip" data-n="cat" data-v="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}</button>`).join('')}</p><h3>${cat==='Tất cả'?'Tất cả sản phẩm':esc(cat)}</h3>${grid(cat==='Tất cả'?SP:SP.filter(x=>x.category===cat))}`:`<h3>Sản phẩm chọn lọc</h3>${grid([...SP.filter(x=>x.featured),...SP.filter(x=>!x.featured)].slice(0,4))}<p><a href="/shop">Xem tất cả sản phẩm →</a></p>`);
 // Bản đồ cơ thể: [mặt, x, y, rx, ry, đối xứng]
@@ -27,7 +27,7 @@ return `<h1>Giỏ hàng</h1>${rows.map(({product:p,quantity:q})=>`<article data-
 const sec=(id,h)=>`<section class="sec" id="${id}">${h}</section>`;
 const prev=render;render=function(){const p=window.MOC_PAGE?.()||location.hash.slice(1)||'home';if(p==='studio'){const base=areas.filter(a=>R[a]);areas=[...new Set(base.flatMap(a=>[a,...AL[a]||[]]))]}prev();const app=$('app');
 if(p==='shop')app.innerHTML=shop(true);if(p==='cart')app.innerHTML=cartPage();
-const d=p.startsWith('sp-')&&SP[p.slice(3)];if(d)app.innerHTML=`<div class="detail"><img src="${esc(d.image||'assets/shop.webp')}" alt="${esc(d.name)}"><div><h1>${esc(d.name)}</h1><p>${price(d)}</p><p>${esc(d.description||'Mô tả đang được cập nhật.')}</p>${actions(d.id)}<p><a href="#shop">Về cửa hàng</a></p></div></div>`;
+const d=p.startsWith('sp-')&&SP[p.slice(3)];if(d)app.innerHTML=`<div class="detail"><img src="${esc(d.image||'assets/shop44.webp')}" alt="${esc(d.name)}"><div><h1>${esc(d.name)}</h1><p>${price(d)}</p><p>${esc(d.description||'Mô tả đang được cập nhật.')}</p>${actions(d.id)}<p><a href="#shop">Về cửa hàng</a></p></div></div>`;
 if(p==='home'){const find=t=>[...app.querySelectorAll('.sec')].find(s=>s.querySelector('h2')?.textContent.includes(t));const needs=find('Lắng nghe'),ex=find('Khám phá'),day=find('Một ngày');
 needs.querySelector('h2').insertAdjacentHTML('afterend','<p class="sub">Hôm nay, bạn cần điều gì?</p>');needs.insertAdjacentHTML('afterend',sec('bodymap',bodymap()));
 ex.querySelector('h2').textContent='Khám phá thế giới Mộc';ex.insertAdjacentHTML('beforeend',`</div><p class="quick">${['Yoga mặt','Phối trà','Phối cháo','Nhật ký'].map(n=>`<button class="chip" data-act="quick" data-val="${n}">${n}</button>`).join('')}</p>`);ex.append(ex.querySelector('.quick'));
@@ -45,5 +45,5 @@ if((n==='add'||n==='buy')&&location.hash!=='#cart'){
 }}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-n]');if(t)act(t)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.rg')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
-document.querySelector('header').insertAdjacentHTML('beforeend','<a class="cartlink" href="#cart" aria-label="Giỏ hàng">Giỏ (<span class="n">0</span>)</a>');
-render()})();
+if(!document.querySelector('header .cartlink'))document.querySelector('header').insertAdjacentHTML('beforeend','<a class="cartlink" href="#cart" aria-label="Giỏ hàng">Giỏ (<span class="n">0</span>)</a>');
+if(!window.MOC_BOOTSTRAPPING)render()})();

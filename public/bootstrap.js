@@ -1,24 +1,34 @@
 (async()=>{
  const path=location.pathname,params=new URLSearchParams(location.search);
- const map={'/video':'videos','/shop':'shop','/select':'select','/studio':'studio','/library':'library','/bai-viet':'articles','/kitchen':'kitchen','/face':'face','/payment-return':'orders'};
  if(path==='/payment-return'){window.MOC_RETURN_CODE=params.get('orderCode');history.replaceState(null,'','/#orders')}
- window.MOC_PAGE=()=>{
-  if(location.hash)return location.hash.slice(1)||'home';
-  const p=location.pathname;
-  if(/^\/bai\/[\w-]+$/.test(p))return 'bai-'+p.split('/')[2];
-  if(/^\/san-pham\/[\w-]+$/.test(p))return 'product-'+p.split('/')[2];
-  if(/^\/moc-select\/[\w-]+$/.test(p))return 'aff-product-'+p.split('/')[2];
-  return map[p]||'home';
- };
- // A hash navigation from a real detail URL must not leave the old detail path in the address bar.
- window.addEventListener('hashchange',()=>{if(location.hash&&location.pathname!=='/')history.replaceState(null,'','/'+location.hash)});
+ window.MOC_ROUTE_SYNC?.(false);
  if(location.hash==='#admin'){location.replace('/admin.html');return}
- window.MOC_CATALOG={content:[],products:[],affiliate:[],settings:{},categories:[],paymentReady:false};
- try{const r=await fetch('/api/public/catalog',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('API');window.MOC_CATALOG=await r.json()}catch{window.MOC_CATALOG.error=true}
+ window.MOC_BOOTSTRAPPING=true;
+ const empty={content:[],products:[],affiliate:[],videos:[],settings:{},categories:[],paymentReady:false};
+ const get=async(url,ms)=>{const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error('API '+r.status);return r.json()};
+ // Independent API requests run in parallel. No partial rendering or late public
+ // page rerender from the session response.
+ const [catalog,session]=await Promise.all([
+  get('/api/public/catalog',8000).catch(()=>({...empty,error:true})),
+  get('/api/session',5000).catch(()=>({role:null,name:''}))
+ ]);
+ window.MOC_CATALOG={...empty,...catalog};
+ window.MOC_SESSION=session;
  window.MOC_SHOP=window.MOC_CATALOG.products.map(x=>({...x,isNew:true}));
- for(const src of ['rich.js','cart.js','app.js','theme14.js','v141.js','content142.js','v142.js','master-public.js','video40.js']){
-  await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='/'+src+'?v=4.1.4';s.onload=resolve;s.onerror=reject;document.head.append(s)});
- }
+ // Dynamic classic scripts with async=false download in parallel, execute in
+ // insertion order. All wrappers register before the initial render.
+ await Promise.all(['rich.js','cart.js','app.js','theme14.js','v141.js','content142.js','v142.js','master-public.js','video40.js','ux44.js'].map(src=>new Promise((resolve,reject)=>{
+  const s=document.createElement('script');s.async=false;s.src='/'+src+'?v=4.4.1';s.onload=resolve;s.onerror=reject;document.head.append(s);
+ })));
+ window.MOC_BOOTSTRAPPING=false;
  if(typeof render==='function')render();
- document.documentElement.classList.remove('moc-home-boot');
-})().catch(()=>{document.documentElement.classList.remove('moc-home-boot');document.getElementById('app').textContent='Không tải được Mộc Dưỡng. Vui lòng tải lại trang.'})
+ document.getElementById('app').removeAttribute('aria-busy');
+ document.documentElement.dataset.mocReady='true';
+ window.MOC_UX_READY?.();
+})().catch(err=>{
+ console.error('Mộc Dưỡng boot',err);
+ window.MOC_BOOTSTRAPPING=false;
+ const app=document.getElementById('app');
+ app.innerHTML='<section class="moc-boot-status" role="alert"><h1>Chưa tải được Mộc Dưỡng</h1><p>Vui lòng kiểm tra kết nối và tải lại trang.</p><a class="moc-primary" href="">Tải lại trang</a></section>';
+ app.removeAttribute('aria-busy');
+});
