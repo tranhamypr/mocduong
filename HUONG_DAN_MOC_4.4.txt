@@ -1,0 +1,42 @@
+MỘC DƯỠNG 4.4.0 — ORIENTAL LUXURY
+Ngày 30/12/2026
+
+BẢN FULL
+Nâng cấp từ Mộc Dưỡng 4.3.1, không phải patch. Giữ cấu hình Wrangler,
+migrations, schema, Admin Master, nghiệp vụ API, PayOS, Google OAuth,
+D1, R2, AFF Master, giỏ hàng, bài viết và video.
+
+THAY ĐỔI
+- Tông giấy ngà, xanh rừng, đỏ son, vàng champagne; ảnh chủ đề WebP mới.
+  Banner ban đầu và banner sau tải dùng cùng bố cục; ảnh banner thiết lập
+  trong Admin vẫn được ưu tiên. Không thay đổi hình ảnh đã lưu trong D1/R2.
+- Tạp chí với bài nổi bật, card và nút Đọc tiếp có phân cấp rõ ràng;
+  Mộc Shop, Mộc Select bố trí lại hình, giá, nút mua và xem chi tiết.
+- Menu di động mở/đóng, hỗ trợ bàn phím Escape, đánh dấu trang hiện tại.
+- Bố cục responsive: Select 4 cột desktop rộng, 3 cột tablet, 2 cột mobile.
+  Một ngày cùng Mộc: 4 thẻ trên desktop, 2 thẻ trên mobile.
+- Footer mới và điều hướng công khai nội bộ không tải lại toàn bộ tài liệu.
+  Giữ hỗ trợ đường dẫn trực tiếp, quay lại/tiến tới, đường dẫn hash cũ.
+- Giữ boot chống nháy 4.3.1, cập nhật đồng bộ version cache CSS/JS.
+
+CẬP NHẬT
+1. Giải nén và cập nhật đầy đủ file trong thư mục mocduong-main vào repo.
+2. Giữ binding D1/R2 và secrets trên Cloudflare. Không xóa/tạo lại database,
+   không chạy migration chỉ để cập nhật giao diện; không cần nhập lại dữ liệu.
+3. Deploy theo quy trình đang sử dụng. Khi xong, mở bằng Ctrl+F5 hoặc
+   cửa sổ ẩn danh; kiểm tra lại bằng dữ liệu thật trên domain.
+4. Demo HTML là bản xem trước offline, sử dụng dữ liệu, giá và ảnh minh họa;
+   không giao dịch, không kết nối D1/R2, không gửi thông tin đăng nhập.
+
+KIỂM THỬ
+- 23/23 Node tests đạt.
+- Chromium + Worker chạy với D1 thử nghiệm trong bộ nhớ: trang chủ, bài viết,
+  Shop, giỏ hàng, màn hình đăng nhập checkout, Select, Studio, tài khoản.
+- Trì hoãn catalog 1,25 giây: hero ban đầu/cuối cùng có kích thước và vị trí
+  giống nhau; không ghi nhận layout shift trong lần thử này.
+- 5 chiều rộng 320, 390, 768, 1024, 1440 px: trang chủ và Select không tràn
+  ngang; nút Select không cắt chữ. Menu mobile mở/đóng, Escape hoạt động;
+  chuyển trang không tải lại tài liệu, back/forward đúng.
+- Demo HTML đã kiểm tra trang chủ, danh sách/chi tiết bài, Shop, giỏ hàng,
+  Select, menu mobile; không có lỗi JavaScript trong các luồng thử.
+- Chưa deploy lên domain live và chưa kiểm chứng PayOS/OAuth với giao dịch thật.

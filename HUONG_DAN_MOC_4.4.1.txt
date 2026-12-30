@@ -1,0 +1,32 @@
+MỘC DƯỠNG 4.4.1 — VIETNAMESE FONT & SEASONAL IMAGERY
+Ngày 30/12/2026
+
+Nâng cấp từ bản 4.4 Oriental Luxury. Đây là source FULL.
+
+1. Font tiếng Việt: Noto Serif và Noto Sans (SIL Open Font License);
+   bộ WOFF2 lưu trong public/fonts, đầy đủ chữ Việt có dấu và dấu tổ hợp.
+   Không cần tải Google Fonts ngoài. Preload font chính, bỏ tracking âm
+   ở tiêu đề, đồng bộ font toàn bộ giao diện công khai.
+   Văn bản nguồn "Dưỡng sinh bốn mùa" vốn đúng Unicode NFC.
+2. Bộ ảnh tĩnh vật WebP mới: Xuân (hoa đào), Hạ (sen), Thu (hoa cúc),
+   Đông (trà nóng), Dưỡng huyết (táo đỏ, kỷ tử, mè đen), Nhật ký.
+   Đồng bộ với "Khám phá thế giới Mộc". Ảnh chủ đề minh họa, không phải
+   ảnh sản phẩm thật hoặc lời khuyên/công dụng điều trị.
+3. Trang Dưỡng huyết có banner 2 cột, trên điện thoại xếp dọc; giữ nguyên
+   các nút chọn chủ đề và chức năng lọc nội dung.
+4. Cập nhật các đường dẫn ảnh mặc định cũ tương ứng để tránh hình
+   minh họa hoạt hình xuất hiện lại; ảnh tải riêng qua Admin/D1/R2 giữ nguyên.
+5. Version cache của CSS/JS 4.4.1. Giữ cơ chế boot và chống nháy 4.4.
+
+Kiểm thử: 25/25 Node tests; Chromium xác nhận tiêu đề bốn mùa dùng 100%
+Noto Serif, không trộn glyph từ font khác; ảnh tải đủ; 6 chiều rộng 320,
+390, 768, 901, 1024, 1440 px không tràn ngang trang chủ/menu. API catalog
+trì hoãn 1,25s: kích thước banner đầu/cuối không đổi, không layout shift
+trong lần thử. Luồng trang chủ, bài viết, Shop, giỏ hàng, màn checkout
+đăng nhập, Select, Studio và tài khoản đã thử với D1 mô phỏng.
+Demo HTML độc lập có font và ảnh nhúng, dùng dữ liệu/giá giả lập.
+
+Cập nhật repo bằng toàn bộ thư mục mocduong-main, giữ binding D1/R2,
+secrets và database hiện có. Không cần migration. Deploy theo quy trình
+đang sử dụng rồi tải lại Ctrl+F5. Chưa deploy live, chưa test thực tế
+trên máy người dùng hay giao dịch PayOS/OAuth thật.

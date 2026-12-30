@@ -1,0 +1,42 @@
+MỘC DƯỠNG 4.3.1 — ORIENTAL EDITORIAL PREMIUM / ANTI-FLICKER
+Ngày 30/12/2026
+
+BẢN FULL
+Nâng cấp trực tiếp từ mocduong-main(7).zip, không phải bản demo hoặc patch.
+Giữ nguyên cấu hình Wrangler, migrations, schema, Admin Master, API nghiệp vụ,
+PayOS, Google OAuth, D1, R2, sản phẩm, bài viết, AFF Master và video.
+
+THAY ĐỔI
+- Giao diện công khai theo demo 4.3: bố cục biên tập, nền giấy ngà, xanh trầm,
+  đỏ son, viền mảnh; menu hai dòng, banner hai cột, card bài viết và sản phẩm.
+- Nút chính xanh trầm, nút phụ viền, Đọc tiếp với mũi tên dài, nút Xem chi tiết
+  và Xem nơi mua phân cấp rõ ràng. Mộc Select có banner và bộ lọc.
+- Một ngày cùng Mộc: 4 thẻ cùng hàng trên desktop; 2 thẻ mỗi hàng trên mobile.
+- Không tải font ngoài: dùng font hệ thống để tránh đổi font muộn.
+- route43.js ngoài HTML chạy trước khi hiển thị, tương thích CSP.
+- Bỏ giao diện SSR cũ xuất hiện trước giao diện cuối; nội dung SEO vẫn giữ
+  ở phần noscript, metadata, canonical và sitemap.
+- Tải catalog và session song song, tải module song song và giữ đúng thứ tự
+  thực thi; chỉ render hoàn chỉnh một lần khi khởi động, không render lại vì
+  session trả về muộn. Các tương tác sau khởi động vẫn render khi cần.
+- Đồng bộ đường dẫn /video trong kiểm tra sitemap với sitemap đang sử dụng.
+
+CẬP NHẬT
+1. Giải nén. Dùng các file bên trong thư mục mocduong-main để cập nhật repo
+   Mộc Dưỡng đang deploy (giữ nguyên cấu trúc thư mục).
+2. Giữ nguyên các binding D1/R2 hiện có và secrets đã cấu hình trong Cloudflare.
+   Không xóa database, không tạo lại database, không chạy migration chỉ vì
+   cập nhật giao diện này. Không cần nhập lại dữ liệu.
+3. Deploy bằng cơ chế đang dùng của dự án (Git/Cloudflare Workers).
+4. Khi deploy thành công, mở website bằng Ctrl+F5 hoặc cửa sổ ẩn danh.
+   Kiểm tra trang chủ, Tạp chí, Shop, Select, tài khoản, giao diện mobile.
+
+KIỂM THỬ
+- 23/23 node tests, gồm hai regression tests mới cho startup.
+- Chromium desktop 1440x900 và mobile 390x844, Worker thực thi với D1
+  thử nghiệm trong bộ nhớ: trang chủ, bài viết, Shop, giỏ hàng, màn hình đăng
+  nhập checkout, Select, Studio, đăng nhập.
+- Cố tình trì hoãn catalog 1,25 giây: hero đầu và cuối cùng kích thước/vị trí,
+  không có khung giao diện cũ, không ghi nhận layout shift trong lần thử.
+- Không phát hiện lỗi JavaScript hoặc CSP trong các luồng đã kiểm tra.
+- Không thực hiện thanh toán thật, Google OAuth thật hoặc deploy lên domain live.
