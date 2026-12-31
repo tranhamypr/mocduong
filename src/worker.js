@@ -1,4 +1,4 @@
-import {launchGate} from './launch-gate.js';
+import {launchGate,isPrivate,withPrivateHeaders,closedAPI} from './launch-gate.js';
 import {runSeoAudit} from './seo-audit.js';
 import {HEALTH_IDS,healthEvent,healthError500,healthHistory,runHealth} from './health.js';
 import {hex,equal,signed,payos,createPayment,paymentConfigured,validProviderOrder} from './payos.js';
@@ -292,8 +292,6 @@ async function seo(r,e,p){
 }
 async function route(r,e,ctx){
  const u=new URL(r.url),p=u.pathname,m=r.method;
- if(e.SITE_MODE!=='public'&&!((p==='/api/payments/webhook'&&r.method==='POST')||p.startsWith('/api/aff/'))){const g=await launchGate(r,e,'Mộc Dưỡng','Dưỡng thân – An tâm – Thuận tự nhiên.','#82673D');if(g)return g;}
-
  if(p==='/api/health')return J({ok:true,db:!!e.DB,media:!!e.MEDIA,admin:!!e.ADMIN_PASSWORD,payos:paymentConfigured(e),aff:!!e.AFF_TOKEN,backup:!!e.BACKUP,google:googleReady(e)});
  if(p.startsWith('/media/')){if(!e.MEDIA)fail('Chưa kết nối R2',503);if(!/^\/media\/[\w-]+$/.test(p))fail('Không tìm thấy',404);const o=await e.MEDIA.get('public/'+p.slice(7));if(!o)fail('Không có ảnh',404);return new Response(o.body,{headers:{'Content-Type':o.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'public,max-age=31536000,immutable'}})}
  if(!p.startsWith('/api/')){if(p==='/admin'){return Response.redirect(u.origin+'/admin.html',302)}if(p==='/'||['/shop','/select','/studio','/library','/bai-viet','/video','/kitchen','/face','/payment-return','/sitemap.xml','/robots.txt'].includes(p)||/^\/(bai|san-pham|moc-select)\//.test(p))return seo(r,e,p);return e.ASSETS.fetch(r)}
@@ -322,9 +320,13 @@ async function route(r,e,ctx){
  const order=p.match(/^\/api\/orders\/(\d+)(?:\/download\/([\w-]+))?$/);if(order){const s=await auth(r,e,'member');if(order[2]&&m==='GET')return download(r,e,s,order[1],order[2]);if(m==='GET'||m==='POST'){let o=await one(e,'SELECT * FROM orders WHERE code=? AND member_id=?',Number(order[1]),s.member_id);if(!o)fail('Không có đơn',404);if(m==='POST'&&paymentConfigured(e))o=await reconcile(e,o);return J(safeOrder(o))}}
  fail('Không tìm thấy',404);
 }
-const originalWorker = {async fetch(r,e,ctx){let res;try{res=await route(r,e,ctx)}catch(x){if(!x.status)console.error('Moc API:',x.name);res=J({error:x.status?x.message:'Lỗi hệ thống; kiểm tra DB, R2 hoặc kết nối'},x.status||500)}
+export default {async fetch(r,e,ctx){
+ const p=new URL(r.url).pathname,m=r.method,privateMode=isPrivate(e);
+ // AFF and existing payment webhook retain original authentication.
+ const integration=(p==='/api/payments/webhook'&&m==='POST')||p.startsWith('/api/aff/');
+ if(!integration){const gate=await launchGate(r,e,'Mộc Dưỡng','Dưỡng thân – An tâm – Thuận tự nhiên.','#82673D');if(gate)return gate;}
+ if(privateMode&&m==='POST'&&['/api/orders','/api/member/register'].includes(p))return closedAPI();
+ let res;try{res=await route(r,e,ctx)}catch(x){if(!x.status)console.error('Moc API:',x.name);res=J({error:x.status?x.message:'Lỗi hệ thống; kiểm tra DB, R2 hoặc kết nối'},x.status||500)}
  if(res.status===500)await healthError500(e);
- const h=new Headers(res.headers);if(/^\/(?:admin(?:\.html)?(?:\/|$)|api\/|payment-return(?:\/|$))/.test(new URL(r.url).pathname))h.set('X-Robots-Tag','noindex, nofollow');h.set('X-Content-Type-Options','nosniff');h.set('X-Frame-Options','DENY');h.set('Referrer-Policy','strict-origin-when-cross-origin');h.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; frame-src https://www.youtube-nocookie.com https://www.tiktok.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h})},
+ const h=new Headers(res.headers);if(/^\/(?:admin(?:\.html)?(?:\/|$)|api\/|payment-return(?:\/|$))/.test(new URL(r.url).pathname))h.set('X-Robots-Tag','noindex, nofollow');h.set('X-Content-Type-Options','nosniff');h.set('X-Frame-Options','DENY');h.set('Referrer-Policy','strict-origin-when-cross-origin');h.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; frame-src https://www.youtube-nocookie.com https://www.tiktok.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");const response=new Response(res.body,{status:res.status,statusText:res.statusText,headers:h});return privateMode?withPrivateHeaders(response):response},
  async scheduled(event,e,ctx){ctx.waitUntil((async()=>{if(e.DB){await run(e,'DELETE FROM sessions WHERE expires<?',Date.now());await run(e,'DELETE FROM attempts WHERE at<?',Date.now()-86400000)}if(e.BACKUP&&e.MEDIA)await backup(e)})())}}
-
-export default {...originalWorker,async fetch(r,e,ctx){const res=await originalWorker.fetch(r,e,ctx);if(e.SITE_MODE==='public')return res;const h=new Headers(res.headers);h.set('Cache-Control','no-store');h.set('X-Robots-Tag','noindex, nofollow');return new Response(res.body,{status:res.status,headers:h});}};
